@@ -63,48 +63,73 @@ SYSTEM = {
         "Inputs": [],
         "Outputs": ["OR1"]
     },
-    "OR1" : {
+    "NAND1" : {
         "State": None,
-        "Truth": "OR",
-        "Inputs": ["IN1", "IN2"],
-        "Outputs": ["OUT"]
+        "Truth": "NAND",
+        "Inputs": ["IN1", "NAND2"],
+        "Outputs": ["OUT1"]
+    },
+    "NAND2" : {
+        "State": None,
+        "Truth": "NAND",
+        "Inputs": ["IN2", "NAND1"],
+        "Outputs": ["OUT2"]
     },
     "OUT1": {
         "State": None,
         "Truth": "OUT",
-        "Inputs": ["OR1"],
+        "Inputs": ["NAND1"],
+        "Outputs": []
+    },
+    "OUT2": {
+        "State": None,
+        "Truth": "OUT",
+        "Inputs": ["NAND2"],
         "Outputs": []
     }
 }
 
 def resolve_node(node, SYSTEM):
     inputs = []
-    print(f"Entering: {node}")
 
     for i in SYSTEM[node]["Inputs"]:
-        print(f"input {i}")
         if SYSTEM[i]["State"] == None:
-            pass
-            #resolve_node(i, SYSTEM)
+            inputs.append(0)
         else:
             inputs.append(SYSTEM[i]["State"])
 
+    if not inputs:
+        inputs.append(SYSTEM[node]["State"])
     #update state based on truth table
-    print(f"truth : {tuple(inputs)}")
     state = TRUTHTABLE[SYSTEM[node]["Truth"]][tuple(inputs)]
-    print(state)
     SYSTEM[node]["State"] = state 
 
 
 def simulate(SYSTEM):
     for node in SYSTEM:
-        if SYSTEM[node]["State"] == None:
-            resolve_node(node, SYSTEM)
+        resolve_node(node, SYSTEM)
 
+def print_sys():
+    print("#############")
+    for node in SYSTEM:
+        print(f"{node}: {SYSTEM[node]['State']}")
 
 def main():
+    print_sys()
     simulate(SYSTEM)
-    print(SYSTEM)
+    print_sys()
+    SYSTEM['IN2']['State'] = 0
+    simulate(SYSTEM)
+    print_sys()
+    SYSTEM['IN1']['State'] = 1
+    simulate(SYSTEM)
+    print_sys()
+    SYSTEM['IN2']['State'] = 1
+    simulate(SYSTEM)
+    print_sys()
+    SYSTEM['IN1']['State'] = 0
+    simulate(SYSTEM)
+    print_sys()
 
 if __name__ == "__main__":
     main()
