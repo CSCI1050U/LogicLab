@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="210mm"
+   height="297mm"
+   viewBox="0 0 210 297"
+   version="1.1"
+   id="svg1"
+   inkscape:version="1.4.2 (f4327f4, 2025-05-13)"
+   sodipodi:docname="NOTgate.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="mm"
+     inkscape:zoom="0.52114899"
+     inkscape:cx="396.23985"
+     inkscape:cy="561.25984"
+     inkscape:window-width="1440"
+     inkscape:window-height="829"
+     inkscape:window-x="-8"
+     inkscape:window-y="168"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="layer1"
+     showguides="true" />
+  <defs
+     id="defs1" />
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1">
+    <g
+       id="g2"
+       transform="translate(66,8.4999999)">
+      <rect
+         style="fill:#1a1a1a;stroke-width:0.845389;stroke-dasharray:none"
+         id="rect1"
+         width="12"
+         height="7"
+         x="37"
+         y="63" />
+      <rect
+         style="fill:#ff5555;stroke-width:0.652232;stroke-dasharray:none"
+         id="rect2"
+         width="10"
+         height="5"
+         x="38"
+         y="64" />
+    </g>
+    <g
+       id="g14">
+      <rect
+         style="fill:#1a1a1a;stroke-width:0.845389;stroke-dasharray:none"
+         id="rect14"
+         width="12"
+         height="7"
+         x="37"
+         y="63" />
+      <rect
+         style="fill:#ff5555;stroke-width:0.652232;stroke-dasharray:none"
+         id="rect13"
+         width="10"
+         height="5"
+         x="38"
+         y="64" />
+    </g>
+    <g
+       id="g16"
+       transform="translate(0,17)">
+      <rect
+         style="fill:#1a1a1a;stroke-width:0.845389;stroke-dasharray:none"
+         id="rect15"
+         width="12"
+         height="7"
+         x="37"
+         y="63" />
+      <rect
+         style="fill:#ff5555;stroke-width:0.652232;stroke-dasharray:none"
+         id="rect16"
+         width="10"
+         height="5"
+         x="38"
+         y="64" />
+    </g>
+    <path
+       sodipodi:type="star"
+       style="fill:#1a1a1a;stroke-width:0.264583"
+       id="path5"
+       inkscape:flatsided="false"
+       sodipodi:sides="3"
+       sodipodi:cx="51.276924"
+       sodipodi:cy="223.8923"
+       sodipodi:r1="30.478456"
+       sodipodi:r2="15.239228"
+       sodipodi:arg1="2.0940746"
+       sodipodi:arg2="3.1412722"
+       inkscape:rounded="0"
+       inkscape:randomized="0"
+       d="m 36.046156,250.2923 -0.0085,-26.39511 -0.0085,-26.39512 22.863072,13.19023 22.86307,13.19024 -22.854612,13.20488 z"
+       inkscape:transform-center-x="-8.0440413"
+       inkscape:transform-center-y="0.0050963573"
+       transform="matrix(1.0562885,0,0,1.0418594,9.9427303,-158.26939)" />
+    <path
+       sodipodi:type="star"
+       style="fill:#ff5555;stroke-width:0.264583"
+       id="path4"
+       inkscape:flatsided="false"
+       sodipodi:sides="3"
+       sodipodi:cx="51.276924"
+       sodipodi:cy="223.8923"
+       sodipodi:r1="30.478456"
+       sodipodi:r2="15.239228"
+       sodipodi:arg1="2.0940746"
+       sodipodi:arg2="3.1412722"
+       inkscape:rounded="0"
+       inkscape:randomized="0"
+       d="m 36.046156,250.2923 -0.0085,-26.39511 -0.0085,-26.39512 22.863072,13.19023 22.86307,13.19024 -22.854612,13.20488 z"
+       inkscape:transform-center-x="-7.2113268"
+       inkscape:transform-center-y="0.0046255813"
+       transform="matrix(0.9469419,0,0,0.94714491,15.882406,-137.06308)" />
+    <g
+       id="g19"
+       transform="translate(24.461998,-69.615005)">
+      <circle
+         style="fill:#1a1a1a;stroke-width:1.10302;stroke-dasharray:none"
+         id="circle18"
+         cx="73.538002"
+         cy="144.61501"
+         r="7" />
+      <circle
+         style="fill:#ff5555;stroke-width:0.787874;stroke-dasharray:none"
+         id="path18"
+         cx="73.53846"
+         cy="144.61537"
+         r="5" />
+    </g>
+  </g>
+</svg>
