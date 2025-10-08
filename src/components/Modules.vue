@@ -39,9 +39,9 @@ export default {
 .module-item svg { width: 80%; height: auto; pointer-events: all; }
 .modules {
     background-color: #d5d5d5;
-    height: 20%;
-    width: 98%;
-    margin: 15px;
+    height: 80%;
+    width: 97%;
+    margin: 10px;
     border: #bdbdbd 5px solid;
     border-radius: 10px;
     overflow: auto;
@@ -53,8 +53,8 @@ export default {
     background-color: #bdbdbd;
     text-align: center;
     text-decoration: none;
-    height: 70%;
-    width: 8%;
+    height: 80%;
+    width: 9%;
     border: 5px solid #777;
     margin: 5px;
     border-radius: 10px;

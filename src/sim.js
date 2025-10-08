@@ -8,7 +8,7 @@ export const TRUTHTABLE = {
     },
     "Graphic": `
         <svg viewBox="-10 -8 100 60" xmlns="http://www.w3.org/2000/svg">
-          <path d="M15,10 Q40,30 15,50 Q100,30 15,10 z" fill="#f39898ff" stroke="#bf3e3eff" stroke-width="2"/>
+          <path d="M20,10 h30 a20,20 0 0,1 0,40 h-30 z" fill="#f39898ff" stroke="#bf3e3eff" stroke-width="2"/>
         </svg>
       `,
   },
@@ -164,3 +164,15 @@ export function exportData() {
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
+
+export function importData(file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const contents = e.target.result;
+        // Parse the JSON contents and update the SYSTEM
+        const data = JSON.parse(contents);
+        Object.assign(SYSTEM, data.system);
+        console.log("Imported data:", SYSTEM);
+      };
+      reader.readAsText(file);
+    }

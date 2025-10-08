@@ -1,4 +1,3 @@
-
 <template>
     <div
         class="canvas"
@@ -23,6 +22,7 @@
 
 <script>
 import { SYSTEM, addModuleInstance, updateModulePosition, TRUTHTABLE } from "../sim.js";
+import { ref } from 'vue';
 
 export default {
     name: 'CanvasArea',
@@ -85,11 +85,12 @@ export default {
 <style scoped>
 .canvas {
     position: relative;
-    width: 100%;
-    height: 600px;
+    width: 99%;
+    height: 96%;
     border: 2px dashed #aaa;
     background: #fafafa;
     overflow: hidden;
+    margin: 10px;
 }
 
 .module {
