@@ -8,7 +8,7 @@ export const TRUTHTABLE = {
     },
     "Graphic": `
         <svg viewBox="-10 -8 100 60" xmlns="http://www.w3.org/2000/svg">
-          <path d="M20,10 h30 a20,20 0 0,1 0,40 h-30 z" fill="#f39898ff" stroke="#bf3e3eff" stroke-width="2"/>
+          <rect x="18" y="10" width="40" height="40" fill="#9e9e9eff" stroke="#686868ff" stroke-width="2" rx="4" ry="4"/>
         </svg>
       `,
   },
@@ -19,8 +19,9 @@ export const TRUTHTABLE = {
     },
     "Graphic":`
         <svg viewBox="-10 -8 100 60" xmlns="http://www.w3.org/2000/svg">
-          <path d="M15,10 Q40,30 15,50 Q100,30 15,10 z" fill="#62a3ceff" stroke="#0624b9ff" stroke-width="2"/>
+          <circle cx="40" cy="30" r="21" fill="#9e9e9eff" stroke="#686868ff" stroke-width="2"/>
         </svg>
+
       `,
   },
   "OR": {
@@ -100,9 +101,9 @@ export const TRUTHTABLE = {
     },
     "Graphic":  `
       <svg viewBox="-5 -8 100 60" xmlns="http://www.w3.org/2000/svg">
-        <path d="M20,10 Q45,30 20,50 Q100,30 20,10 z" fill="#b0bec5" stroke="#455a64" stroke-width="2"/>
-        <path d="M14,10 Q39,30 14,50" fill="none" stroke="#455a64" stroke-width="2"/>
-        <circle cx="65" cy="30" r="5" fill="#b0bec5" stroke="#455a64" stroke-width="2"/>
+        <path d="M20,10 Q45,30 20,50 Q100,30 20,10 z" fill="#f39898ff" stroke="#bf3e3eff" stroke-width="2"/>
+        <path d="M14,10 Q39,30 14,50" fill="none" stroke="#bf3e3eff" stroke-width="2"/>
+        <circle cx="65" cy="30" r="5" fill="#f39898ff" stroke="#bf3e3eff" stroke-width="2"/>
       </svg>
     `,
   },

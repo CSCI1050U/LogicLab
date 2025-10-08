@@ -25,7 +25,6 @@ export default {
             event.dataTransfer.setData("moduleName", name);
             const target = event.target.cloneNode(true);
             target.style.position = "absolute";
-            target.style.top = "-999px";
             document.body.appendChild(target);
             event.dataTransfer.setDragImage(target, 40, 30);
             setTimeout(() => document.body.removeChild(target), 0);

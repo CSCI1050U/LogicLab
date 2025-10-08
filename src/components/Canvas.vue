@@ -14,8 +14,9 @@
                 left: module.Position.x + 'px',
                 top: module.Position.y + 'px'
             }"
-            v-html="TRUTHTABLE[module.Truth]?.Graphic"
+            v-html="getModuleGraphic(module)"
             @pointerdown="startMove(key, $event)"
+            @click="moduleSelected(key, $event)"
         ></div>
     </div>
 </template>
@@ -77,6 +78,28 @@ export default {
             this.activeKey = null;
             window.removeEventListener('pointermove', this.moveModule);
             window.removeEventListener('pointerup', this.stopMove);
+        },
+        moduleSelected(key, e) {
+            const module = this.SYSTEM[key];
+            if (module.Truth === "IN") {
+            module.State = module.State === 1 ? 0 : 1;
+            this.$forceUpdate();
+            }
+        },
+
+        getModuleGraphic(module) {
+            let svg = this.TRUTHTABLE[module.Truth]?.Graphic || "";
+
+            if (module.Truth === "IN") {
+            const fillColor = module.State === 1 ? "#4caf50" : "#9e9e9e"; // green = ON, gray = OFF
+            svg = `
+                <svg viewBox="-10 -8 100 60" xmlns="http://www.w3.org/2000/svg">
+                <rect x="18" y="10" width="40" height="40" fill="${fillColor}" stroke="#686868ff" stroke-width="2" rx="4" ry="4"/>
+                </svg>
+            `;
+            }
+
+            return svg;
         }
     }
 };
