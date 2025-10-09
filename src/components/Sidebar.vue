@@ -36,6 +36,7 @@
 
 <style scoped>
     .sidebar {
+        flex-direction: column;
         background-color: #d5d5d5;
         height: 96.5%;
         width: 85%;
@@ -43,8 +44,8 @@
         border-radius: 10px;
         margin: 10px;
         display: flex;
-        justify-content: center;
-        align-items: flex-start;
+        padding: 10px;
+        
     }
 
     button {

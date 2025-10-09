@@ -112,18 +112,24 @@ export default {
     },
     // handleInputClick created with help of GPT5
     handleInputClick(targetKey, portIndex) {
-      if (!this.selectedOutput) return;
-      const fromKey = this.selectedOutput.key;
-      if (fromKey === targetKey) return; 
+    if (!this.selectedOutput) return;
+    const fromKey = this.selectedOutput.key;
+    const fromPort = this.selectedOutput.portIndex;
+    
+    if (fromKey === targetKey) return; 
 
-      const fromGate = this.SYSTEM[fromKey];
-      const toGate = this.SYSTEM[targetKey];
+    const fromGate = this.SYSTEM[fromKey];
+    const toGate = this.SYSTEM[targetKey];
 
-      if (!fromGate.Outputs.includes(targetKey)) fromGate.Outputs.push(targetKey);
-      if (!toGate.Inputs.includes(fromKey)) toGate.Inputs.push(fromKey);
+    // Store connection with port information
+    if (!fromGate.Outputs) fromGate.Outputs = [];
+    fromGate.Outputs.push({ key: targetKey, port: portIndex, fromPort: fromPort });
+    
+    if (!toGate.Inputs) toGate.Inputs = [];
+    toGate.Inputs.push({ key: fromKey, port: fromPort, toPort: portIndex });
 
-      this.selectedOutput = null;
-      this.$forceUpdate();
+    this.selectedOutput = null;
+    this.$forceUpdate();
     },
 
     getInputPorts(module) {
@@ -137,29 +143,33 @@ export default {
 
     // getAllConnections created with help of GPT5
     getAllConnections() {
-      const lines = [];
-      for (const [key, gate] of Object.entries(this.SYSTEM)) {
+    const lines = [];
+    for (const [key, gate] of Object.entries(this.SYSTEM)) {
         if (!gate.Outputs) continue;
-        for (const targetKey of gate.Outputs) {
-          const target = this.SYSTEM[targetKey];
-          if (!target) continue;
+        for (const connection of gate.Outputs) {
+        const targetKey = typeof connection === 'string' ? connection : connection.key;
+        const target = this.SYSTEM[targetKey];
+        if (!target) continue;
 
-          const outPort = this.getOutputPorts(gate)[0];
-          const inPort = this.getInputPorts(target)[0];
+        const outPortIndex = typeof connection === 'string' ? 0 : (connection.fromPort || 0);
+        const inPortIndex = typeof connection === 'string' ? 0 : (connection.port || 0);
 
-          if (!outPort || !inPort) continue;
+        const outPort = this.getOutputPorts(gate)[outPortIndex];
+        const inPort = this.getInputPorts(target)[inPortIndex];
 
-          const x1 = gate.Position.x + outPort.x;
-          const y1 = gate.Position.y + outPort.y;
-          const x2 = target.Position.x + inPort.x;
-          const y2 = target.Position.y + inPort.y;
+        if (!outPort || !inPort) continue;
 
-          const color = gate.State === 1 ? "#4caf50" : "#555"; //green or grey
+        const x1 = gate.Position.x + outPort.x;
+        const y1 = gate.Position.y + outPort.y;
+        const x2 = target.Position.x + inPort.x;
+        const y2 = target.Position.y + inPort.y;
 
-          lines.push({ x1, y1, x2, y2, color });
+        const color = gate.State === 1 ? "#4caf50" : "#555";
+
+        lines.push({ x1, y1, x2, y2, color });
         }
-      }
-      return lines;
+    }
+    return lines;
     },
 
     // this function will change the module colours based on state. Eventually error states will effect the colour of all modules

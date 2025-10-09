@@ -240,24 +240,18 @@ export function resolve_node(node) {
   const inputs = [];
 
   for (const i of SYSTEM[node]["Inputs"]) {
-    console.log(1);
-    if (SYSTEM[i]["State"] === null) {
-      console.log(2);
+
+    if (SYSTEM[i.key]["State"] === undefined) {
       inputs.push(0);
     } else {
-      console.log(3);
-      inputs.push(SYSTEM[i]["State"]);
+      inputs.push(SYSTEM[i.key]["State"]);
     }
-  
-  if (inputs.length === 0) {
-    console.log(4);
+  }
+  if (inputs.length == 0) {
     inputs.push(SYSTEM[node]["State"]);
   }
-  console.log(tuple(inputs));
   let state = TRUTHTABLE[SYSTEM[node]["Truth"]]["Logic"][tuple(inputs)];
-  console.log(state);
   SYSTEM[node]["State"] = state;
-  }
 }
 
 
