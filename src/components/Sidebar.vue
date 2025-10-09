@@ -4,15 +4,19 @@
         <button @click="saveData">Export Data</button>
         <input type="file" ref="fileInput" style="display: none"@change="handleFileSelect"/>
         <button @click="triggerFileInput">Import File</button>
+        <button @click="simulateButtonClicked">Simulate</button>
     </div>
 </template>
 
 <script>
-    import { exportData, importData } from '../sim.js'
+    import { exportData, importData, simulate } from '../sim.js'
 
     export default {
         name: 'Sidebar',
         methods: {
+            simulateButtonClicked() {
+                simulate();
+            },
             saveData() {
                 exportData();
             },
