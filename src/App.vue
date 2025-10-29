@@ -8,8 +8,8 @@ import { ref, onMounted, onBeforeUnmount } from 'vue';
 export default {
   components: { Canvas, Modules, Sidebar },
   setup() {
-    const leftWidth = ref(85);
-    const topHeight = ref(70);
+    const leftWidth = ref(88);
+    const topHeight = ref(79);
 
     const resizing = ref(null);
 
@@ -23,6 +23,7 @@ export default {
       document.body.style.cursor = 'default';
     };
 
+    // handleResize function created with help from GPT-5
     const handleResize = (e) => {
       if (!resizing.value) return;
 

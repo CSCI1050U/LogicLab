@@ -1,6 +1,6 @@
 // Hashmap of all logic gates with their truth tables and SVG graphics
 // SVG generated with help from GPT-5
-export const TRUTHTABLE = {
+export let TRUTHTABLE = {
   "IN": {
     "Logic":{
       "0": 0,
@@ -179,7 +179,7 @@ export const TRUTHTABLE = {
 };
 
 // Hashmap to hold all module instances in the current circuit
-export const SYSTEM = {};
+export let SYSTEM = {};
 
 // Adds new module instances to the SYSTEM
 // Function generated with help from GPT-5
@@ -262,3 +262,7 @@ export function simulate(){
     }
 }
 
+export function createModule() {
+  console.log("Creating module...");
+  SYSTEM = {};
+}
