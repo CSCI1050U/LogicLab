@@ -49,9 +49,14 @@ export default {
     onBeforeUnmount(() => {
       window.removeEventListener('mousemove', handleResize);
       window.removeEventListener('mouseup', stopResize);
-    });
+    });   
 
     return { leftWidth, topHeight, startResize };
+  },
+  methods: {
+    displayModuleDetails(key) {
+      this.$refs.sidebar.displayModuleDetails(key);
+    },
   },
 };
 </script>
@@ -60,7 +65,7 @@ export default {
   <div class="layout">
     <div class="left-side" :style="{ width: leftWidth + '%' }">
       <div class="top-section" :style="{ height: topHeight + '%' }">
-        <Canvas />
+        <Canvas @moduleSelected="displayModuleDetails" />
       </div>
 
       <div class="horizontal-divider" @mousedown="startResize('horizontal')"></div>
@@ -73,7 +78,7 @@ export default {
     <div class="vertical-divider" @mousedown="startResize('vertical')"></div>
 
     <div class="right-side" :style="{ width: (100 - leftWidth) + '%' }">
-      <Sidebar />
+      <Sidebar ref="sidebar" />
     </div>
   </div>
 </template>

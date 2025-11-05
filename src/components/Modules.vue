@@ -13,12 +13,17 @@
 </template>
 
 <script>
-import { TRUTHTABLE } from "../sim.js";
+import { TRUTHTABLE, registerModuleUpdateCallback } from "../sim.js";
 
 export default {
     name: "Modules",
     data() {
-        return { moduleSvgs: TRUTHTABLE };
+        return { moduleSvgs: { ...TRUTHTABLE } };
+    },
+    mounted() {
+        registerModuleUpdateCallback(() => {
+            this.refreshModules();
+        });
     },
     methods: {
         onDragStart(name, event) {
@@ -28,6 +33,9 @@ export default {
             document.body.appendChild(target);
             event.dataTransfer.setDragImage(target, 40, 30);
             setTimeout(() => document.body.removeChild(target), 0);
+        },
+        refreshModules() {
+            this.moduleSvgs = { ...TRUTHTABLE };
         }
     }
 };

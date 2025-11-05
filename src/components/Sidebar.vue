@@ -6,37 +6,83 @@
         <button @click="triggerFileInput">Import File</button>
         <button @click="simulateButtonClicked">Simulate</button>
         <button @click="createModule">Create Module</button>
+        
+         <div v-if="selectedModule" class="module-details">
+            <h3>Module Details</h3>
+            <p><strong>Type:</strong> {{ selectedModule.Truth }}</p>
+            <p><strong>State:</strong> {{ selectedModule.State }}</p>
+
+            <button
+                v-if="selectedModule.Truth === 'IN'"
+                @click="toggleInputState"
+            >
+                Toggle Input
+            </button>
+            </div>
+
+            <div v-else>
+            <p>No module selected.</p>
+        </div>
+
     </div>
 </template>
 
 <script>
-    import { exportData, importData, simulate, createModule } from '../sim.js'
+    import { SYSTEM, exportData, importData, simulate, createModule, refreshCanvas } from '../sim.js'
 
     export default {
         name: 'Sidebar',
+        data() {
+            return {
+            selectedModule: null,
+            };
+        },
         methods: {
+            
+            displayModuleDetails(key) {
+            const module = SYSTEM[key];
+            if (module) {
+                this.selectedModule = module;
+            } else {
+                this.selectedModule = null;
+            }
+            this.$forceUpdate(); 
+            },
+
+            toggleInputState() {
+            if (this.selectedModule && this.selectedModule.Truth === "IN") {
+                this.selectedModule.State = this.selectedModule.State === 1 ? 0 : 1;
+                refreshCanvas();
+                this.$forceUpdate();
+            }
+            },
+
             saveData() {
                 exportData();
             },
+
             handleFileSelect(event) {
-                const file = event.target.files[0]
+                const file = event.target.files[0];
                 if (file) {
-                    importData(file)
-                    this.$emit('dataImported', importedData);
+                    importData(file);
                 }
             },
+
             triggerFileInput() {
-                this.$refs.fileInput.click()
+                this.$refs.fileInput.click();
             },
+
             simulateButtonClicked() {
                 simulate();
+                refreshCanvas();
             },
+
             createModule() {
-                createModule();
-                this.$emit('createModule');
-            }
-        }
-    }
+                createModule("Module");
+                refreshCanvas();
+            },
+        },
+    };
 </script>
 
 <style scoped>

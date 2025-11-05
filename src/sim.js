@@ -262,7 +262,120 @@ export function simulate(){
     }
 }
 
-export function createModule() {
-  console.log("Creating module...");
+let canvasRefreshFn = null;
+
+export function registerCanvasRefresh(fn) {
+  canvasRefreshFn = fn;
+}
+
+export function refreshCanvas() {
+  if (canvasRefreshFn) canvasRefreshFn();
+}
+
+let moduleUpdateCallbacks = [];
+
+export function registerModuleUpdateCallback(fn) {
+  moduleUpdateCallbacks.push(fn);
+}
+
+function notifyModuleUpdate() {
+  moduleUpdateCallbacks.forEach(fn => fn());
+}
+
+export function createModule(moduleName) {
+  if (!moduleName || moduleName.trim() === '') {
+    console.error("Module name is required");
+    return null;
+  }
+
+  const inputGates = [];
+  const outputGates = [];
+  
+  for (const node in SYSTEM) {
+    const truthType = SYSTEM[node]["Truth"];
+    if (truthType === "IN") {
+      inputGates.push(node);
+    } else if (truthType === "OUT") {
+      outputGates.push(node);
+    }
+  }
+
+  if (inputGates.length === 0 && outputGates.length === 0) {
+    console.error("Cannot create module: no INPUT or OUTPUT gates found");
+    return null;
+  }
+
+  const numInputs = inputGates.length;
+  const numOutputs = outputGates.length;
+  const logic = {};
+
+  const numCombinations = Math.pow(2, numInputs);
+  
+  for (let i = 0; i < numCombinations; i++) {
+    const inputStates = [];
+    for (let j = 0; j < numInputs; j++) {
+      const state = (i >> (numInputs - 1 - j)) & 1;
+      SYSTEM[inputGates[j]]["State"] = state;
+      inputStates.push(state);
+    }
+
+    simulate();
+
+    const outputStates = outputGates.map(gate => SYSTEM[gate]["State"]);
+
+    const key = inputStates.join(",");
+    logic[key] = outputStates.length === 1 ? outputStates[0] : outputStates;
+  }
+
+  const inputPorts = [];
+  const outputPorts = [];
+
+  if (numInputs === 1) {
+    inputPorts.push({ x: 11, y: 33 });
+  } else if (numInputs === 2) {
+    inputPorts.push({ x: 11, y: 20 });
+    inputPorts.push({ x: 11, y: 46 });
+  } else {
+    const spacing = 36 / (numInputs - 1);
+    for (let i = 0; i < numInputs; i++) {
+      inputPorts.push({ x: 11, y: 20 + i * spacing });
+    }
+  }
+
+  if (numOutputs === 1) {
+    outputPorts.push({ x: 70, y: 33 });
+  } else if (numOutputs === 2) {
+    outputPorts.push({ x: 70, y: 20 });
+    outputPorts.push({ x: 70  , y: 46 });
+  } else {
+    const spacing = 36 / (numOutputs - 1);
+    for (let i = 0; i < numOutputs; i++) {
+      outputPorts.push({ x: 70, y: 20 + i * spacing });
+    }
+  }
+
+  const numPorts = Math.max(numInputs, numOutputs);
+  const spacing = numPorts > 1 ? 38 : 0;
+  const graphic = `
+  <svg viewBox="0 -8 100 60" xmlns="http://www.w3.org/2000/svg">
+    <rect x="20" y="10" width="50" height="40" fill="#b0bec5" stroke="#455a64" stroke-width="2" rx="3"/>
+    <text x="45" y="33" text-anchor="middle" font-size="9" fill="#263238" font-family="Arial, sans-serif">${moduleName}</text>
+  </svg>
+`;
+
+  TRUTHTABLE[moduleName] = {
+    "Logic": logic,
+    "Graphic": graphic,
+    "INPUT_PORTS": inputPorts,
+    "OUTPUT_PORTS": outputPorts
+  };
+
+  console.log(`Module '${moduleName}' created with ${numInputs} inputs and ${numOutputs} outputs`);
+  
+  notifyModuleUpdate();
+  
   SYSTEM = {};
+  if (canvasRefreshFn) canvasRefreshFn();
+  
+  return moduleName;
 }

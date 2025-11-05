@@ -53,7 +53,7 @@
 </template>
 
 <script>
-import { SYSTEM, TRUTHTABLE, addModuleInstance, updateModulePosition } from "../sim.js";
+import { SYSTEM, TRUTHTABLE, addModuleInstance, updateModulePosition, registerCanvasRefresh } from "../sim.js";
 
 export default {
   name: "CanvasArea",
@@ -65,6 +65,12 @@ export default {
       offset: { x: 0, y: 0 },
       selectedOutput: null
     };
+  },
+  mounted() {
+    registerCanvasRefresh(() => {
+      this.SYSTEM = SYSTEM;
+      this.$forceUpdate();
+    });
   },
   methods: {
     handleDrop(e) {
@@ -102,10 +108,12 @@ export default {
     },
     moduleSelected(key, e) { 
         const module = this.SYSTEM[key]; 
-        if (module.Truth === "IN") { 
-            module.State = module.State === 1 ? 0 : 1; 
-            this.$forceUpdate(); 
-        } 
+        this.$emit("moduleSelected", key);
+        //const module = this.SYSTEM[key]; 
+        //if (module.Truth === "IN") { 
+        //    module.State = module.State === 1 ? 0 : 1; 
+        //    this.$forceUpdate(); 
+        //} 
     },
     handleOutputClick(key, portIndex) {
       this.selectedOutput = { key, portIndex };
