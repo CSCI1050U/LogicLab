@@ -84,71 +84,66 @@ export default {
 </template>
 
 <style>
-#app {
-  background-color: #353535;
-  height: 100vh;
-  width: 100%;
-  overflow: hidden;
-}
-
-body {
-  background-color: #353535;
-  margin: 0;
-}
-
-.layout {
-  display: flex;
+html, body, #app {
   height: 100%;
   width: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: #353535;
+  overflow: hidden;
+  font-family: "Segoe UI", sans-serif;
+}
+
+/* === MAIN FLEX LAYOUT === */
+.layout {
+  display: flex;
+  height: 100vh;
+  width: 100%;
   user-select: none;
+}
+
+/* === LEFT SIDE === */
+.left-side {
+  display: flex;
+  flex-direction: column;
+  width: 88%;
+  overflow: hidden;
+  background: #666;
+}
+
+/* === CANVAS AREA === */
+.top-section {
+  flex: 1;
+  min-height: 50px;
+  overflow: hidden;
   position: relative;
 }
 
-.left-side {
+/* === MODULES AREA === */
+.bottom-section {
+  flex-shrink: 0;
+  height: auto;
+  min-height: 150px;
   background-color: #656565;
-  display: flex;
-  flex-direction: column;
   overflow: hidden;
 }
 
-.top-section {
-  flex-shrink: 0;
-  overflow: auto;
-  position: relative;
-  scrollbar-gutter: stable both-edges;
-}
-
-.top-section::-webkit-scrollbar {
-  width: 10px;
-}
-.top-section::-webkit-scrollbar-thumb {
-  background: #999;
-  border-radius: 5px;
-}
-.top-section::-webkit-scrollbar-track {
-  background: #555;
-}
-
-.top-section {
-  padding-right: 6px;
-}
-
-.bottom-section {
-  background-color: #757575;
-  overflow-y: auto;
-}
-
+/* === RIGHT SIDE === */
 .right-side {
-  background-color: #656565;
+  flex-shrink: 0;
+  background: #656565;
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
+  overflow: hidden;
+  padding: 0px;
+  min-width: 200px;
 }
 
+/* === DIVIDERS === */
 .vertical-divider {
   width: 6px;
-  cursor: col-resize;
   background-color: #888;
+  cursor: col-resize;
   transition: background-color 0.2s;
 }
 .vertical-divider:hover {
@@ -157,11 +152,23 @@ body {
 
 .horizontal-divider {
   height: 6px;
-  cursor: row-resize;
   background-color: #888;
+  cursor: row-resize;
   transition: background-color 0.2s;
 }
 .horizontal-divider:hover {
   background-color: #aaa;
+}
+
+/* === CUSTOM SCROLLBARS (for right sidebar content only) === */
+.right-side::-webkit-scrollbar {
+  width: 8px;
+}
+.right-side::-webkit-scrollbar-thumb {
+  background: #999;
+  border-radius: 4px;
+}
+.right-side::-webkit-scrollbar-track {
+  background: #555;
 }
 </style>
