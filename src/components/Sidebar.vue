@@ -9,7 +9,27 @@
         @change="handleFileSelect"
       />
       <button @click="triggerFileInput">Import File</button>
-      <button @click="simulateButtonClicked">Simulate</button>
+
+      <!-- Simulation Control Buttons -->
+      <button 
+        :class="{ active: currentMode === 0 }"
+        @click="setMode(0)"
+      >
+        ⏸ Pause
+      </button>
+      <button 
+        :class="{ active: currentMode === 1 }"
+        @click="setMode(1)"
+      >
+        ▶ Normal
+      </button>
+      <button 
+        :class="{ active: currentMode === 2 }"
+        @click="setMode(2)"
+      >
+        ⚡ Fast
+      </button>
+
       <button @click="createModule">Create Module</button>
     </div>
 
@@ -34,7 +54,17 @@
 </template>
 
 <script>
-import { SYSTEM, exportData, importData, simulate, createModule, refreshCanvas, updateCurrentNodes } from '../sim.js';
+import { 
+  SYSTEM, 
+  exportData, 
+  importData, 
+  createModule, 
+  refreshCanvas, 
+  updateCurrentNodes,
+  startSimulationLoop,
+  setSimulationMode,
+  STEP_BY_STEP_MODE
+} from '../sim.js';
 
 export default {
   name: 'Sidebar',
@@ -42,7 +72,11 @@ export default {
     return {
       selectedModule: null,
       selectedKey: null,
+      currentMode: STEP_BY_STEP_MODE
     };
+  },
+  mounted() {
+    startSimulationLoop();
   },
   methods: {
     displayModuleDetails(key) {
@@ -75,9 +109,9 @@ export default {
       refreshCanvas();
     },
 
-    simulateButtonClicked() {
-      simulate();
-      refreshCanvas();
+    setMode(mode) {
+      this.currentMode = mode;
+      setSimulationMode(mode);
     },
 
     createModule() {
@@ -126,6 +160,11 @@ button {
 
 button:hover {
   background-color: #cfcfcf;
+}
+
+button.active {
+  background-color: #4caf50;
+  color: white;
 }
 
 button:active {

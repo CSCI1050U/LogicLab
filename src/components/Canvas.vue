@@ -116,10 +116,10 @@ export default {
       const absX = canvasRect.left + x;
       const absY = canvasRect.top + y;
       this.isOverTrash =
-        absX > trashRect.left &&
-        absX < trashRect.right &&
-        absY > trashRect.top &&
-        absY < trashRect.bottom;
+        absX + 50 > trashRect.left &&
+        absX + 50 < trashRect.right &&
+        absY + 50 > trashRect.top &&
+        absY + 50 < trashRect.bottom;
 
       this.$refs.trashZone.style.backgroundColor = this.isOverTrash
         ? "#ff6666"

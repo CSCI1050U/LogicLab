@@ -184,6 +184,8 @@ export let SYSTEM = {};
 // Holds reference to all nodes being looked at in the current simulation step
 export let CURRENT_NODES = [];
 
+export let STEP_BY_STEP_MODE = 0; // 0 = paused, 1 = normal, 2 = fast
+
 // Adds new module instances to the SYSTEM
 // Function generated with help from GPT-5
 export function addModuleInstance(name, x = 0, y = 0) {
@@ -414,6 +416,15 @@ export function updateCurrentNodes(key, state) {
 export function deleteModuleAndConnections(keyToDelete) {
   if (!SYSTEM[keyToDelete]) return;
 
+  SYSTEM[keyToDelete].State = null;
+
+  for (const output of SYSTEM[keyToDelete].Outputs) {
+    resolve_node(output.key);
+    CURRENT_NODES.push(output.key);
+    console.log("Added to current nodes after deletion:", CURRENT_NODES);
+    
+  }
+
   for (const [otherKey, gate] of Object.entries(SYSTEM)) {
     if (otherKey === keyToDelete) continue;
 
@@ -434,4 +445,57 @@ export function deleteModuleAndConnections(keyToDelete) {
   delete SYSTEM[keyToDelete];
 
   refreshCanvas();
+}
+
+
+// --- Simulation loop control ---
+let simulationRunning = false;
+let simulationTimeout = null;
+
+// Speeds (in milliseconds)
+const SIM_SPEEDS = {
+  0: null,     
+  1: 500,
+  2: 100
+};
+
+
+export function startSimulationLoop() {
+  if (simulationRunning) return;
+  simulationRunning = true;
+  simulationLoop();
+}
+
+
+export function stopSimulationLoop() {
+  simulationRunning = false;
+  if (simulationTimeout) clearTimeout(simulationTimeout);
+}
+
+
+function simulationLoop() {
+  if (!simulationRunning) return;
+
+  if (STEP_BY_STEP_MODE === 0) {
+    simulationTimeout = setTimeout(simulationLoop, 200);
+    return;
+  }
+
+  try {
+    simulate();
+    refreshCanvas();
+  } catch (err) {
+    console.error("Simulation step failed:", err);
+  }
+
+  const delay = SIM_SPEEDS[STEP_BY_STEP_MODE] ?? 500;
+  simulationTimeout = setTimeout(simulationLoop, delay);
+}
+
+export function setSimulationMode(mode) {
+  if (![0, 1, 2].includes(mode)) {
+    console.warn("Invalid simulation mode:", mode);
+    return;
+  }
+  STEP_BY_STEP_MODE = mode;
 }
