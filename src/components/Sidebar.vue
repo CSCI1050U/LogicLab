@@ -37,6 +37,7 @@
       <h3>Module Details</h3>
       <p><strong>Type:</strong> {{ selectedModule.Truth }}</p>
       <p><strong>State:</strong> {{ selectedModule.State }}</p>
+      <p><strong>Name:</strong> {{ selectedKey }}</p>
 
       <button
         v-if="selectedModule.Truth === 'IN'"
