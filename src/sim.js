@@ -653,7 +653,6 @@ export function createModule(moduleName) {
 
   if (inputGates.length === 0 && outputGates.length === 0) return null;
 
-  // sort inputs and outputs by their y position for consistent port ordering
   inputGates.sort((a, b) => activeSystem[a].Position.y - activeSystem[b].Position.y);
   outputGates.sort((a, b) => activeSystem[a].Position.y - activeSystem[b].Position.y);
 
@@ -665,14 +664,6 @@ export function createModule(moduleName) {
   
   const inputPorts = [];
   const outputPorts = [];
-
-  const makePorts = (count, xPos, arr) => {
-      if(count === 1) arr.push({x: xPos, y: 33});
-      else {
-          let step = 40 / (count + 1); 
-          for(let i=0; i<count; i++) arr.push({x: xPos, y: 10 + (step * (i+1)) * 1.5 });
-      }
-  }
 
   if (numInputs === 1) inputPorts.push({ x: 11, y: 33 });
   else for(let i=0; i<numInputs; i++) inputPorts.push({ x: 11, y: 20 + (i * 26) }); // Spread out
@@ -687,7 +678,8 @@ export function createModule(moduleName) {
   </svg>
   `;
 
-  TRUTHTABLE[moduleName] = {
+  // Create new module definition
+  const newModuleDefinition = {
     "Logic": logic,
     "Subsystem": subsystemStructure,
     "InputNodes": inputGates,
@@ -696,6 +688,21 @@ export function createModule(moduleName) {
     "INPUT_PORTS": inputPorts,
     "OUTPUT_PORTS": outputPorts
   };
+
+  // Recreate TRUTHTABLE to ensure new module is at the end
+  const newTruthTable = {};
+  
+  // Copy existing modules first
+  Object.keys(TRUTHTABLE).forEach(key => {
+    if (key !== moduleName) { // Avoid duplicates if module name already exists
+      newTruthTable[key] = TRUTHTABLE[key];
+    }
+  });
+  
+  newTruthTable[moduleName] = newModuleDefinition;
+  
+  Object.keys(TRUTHTABLE).forEach(key => delete TRUTHTABLE[key]);
+  Object.assign(TRUTHTABLE, newTruthTable);
 
   notifyModuleUpdate();
   

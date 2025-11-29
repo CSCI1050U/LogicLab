@@ -30,7 +30,7 @@
         ⚡ Fast
       </button>
 
-      <button @click="createModule">Create Module</button>
+      <button @click="promptCreateModule">Create Module</button>
     </div>
 
     <div v-if="selectedModule" class="module-details">
@@ -115,9 +115,12 @@ export default {
       setSimulationMode(mode);
     },
 
-    createModule() {
-      createModule("Module");
-      refreshCanvas();
+    promptCreateModule() {
+      const moduleName = prompt("Enter module name:", "Module");
+      if (moduleName && moduleName.trim() !== "") {
+        createModule(moduleName.trim());
+        refreshCanvas();
+      }
     },
   },
 };
