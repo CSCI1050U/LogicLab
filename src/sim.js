@@ -216,22 +216,159 @@ export let TRUTHTABLE = {
   }
 };
 
-// Hashmap to hold all module instances in the current circuit
-export let SYSTEM = {};
-
-// Holds reference to all nodes being looked at in the current simulation step
-export let CURRENT_NODES = [];
+export let TABS = {
+  tabs: {},
+  activeTabId: null,
+  nextTabId: 1
+};
 
 export let STEP_BY_STEP_MODE = 0; // 0 = paused, 1 = normal, 2 = fast
+
+let moduleUpdateCallbacks = [];
+let tabUpdateCallbacks = [];
+let canvasRefreshFn = null;
+
+export function getActiveSystem() {
+  if (!TABS.activeTabId || !TABS.tabs[TABS.activeTabId]) return {};
+  return TABS.tabs[TABS.activeTabId].SYSTEM;
+}
+
+export function getActiveCurrentNodes() {
+  if (!TABS.activeTabId || !TABS.tabs[TABS.activeTabId]) return [];
+  return TABS.tabs[TABS.activeTabId].CURRENT_NODES;
+}
+
+export const SYSTEM = new Proxy({}, {
+  get(target, prop) {
+    return getActiveSystem()[prop];
+  },
+  set(target, prop, value) {
+    const activeSystem = getActiveSystem();
+    activeSystem[prop] = value;
+    return true;
+  },
+  has(target, prop) {
+    return prop in getActiveSystem();
+  },
+  deleteProperty(target, prop) {
+    const activeSystem = getActiveSystem();
+    delete activeSystem[prop];
+    return true;
+  },
+  ownKeys(target) {
+    return Object.keys(getActiveSystem());
+  },
+  getOwnPropertyDescriptor(target, prop) {
+    const activeSystem = getActiveSystem();
+    return Object.getOwnPropertyDescriptor(activeSystem, prop);
+  }
+});
+
+export const CURRENT_NODES = new Proxy([], {
+  get(target, prop) {
+    const activeNodes = getActiveCurrentNodes();
+    if (prop === 'length') return activeNodes.length;
+    if (prop === 'push') return (...args) => activeNodes.push(...args);
+    if (prop === 'pop') return () => activeNodes.pop();
+    if (prop === 'splice') return (...args) => activeNodes.splice(...args);
+    if (prop === 'indexOf') return (item) => activeNodes.indexOf(item);
+    if (prop === 'includes') return (item) => activeNodes.includes(item);
+    if (prop === 'filter') return (fn) => activeNodes.filter(fn);
+    if (prop === 'forEach') return (fn) => activeNodes.forEach(fn);
+    if (prop === Symbol.iterator) return () => activeNodes[Symbol.iterator]();
+    return activeNodes[prop];
+  },
+  set(target, prop, value) {
+    const activeNodes = getActiveCurrentNodes();
+    if (prop === 'length') {
+      activeNodes.length = value;
+      return true;
+    }
+    activeNodes[prop] = value;
+    return true;
+  }
+});
+
+export function createTab(name = null) {
+  const tabId = `tab_${TABS.nextTabId++}`;
+  const tabName = name || `Circuit ${TABS.nextTabId - 1}`;
+  
+  TABS.tabs[tabId] = {
+    name: tabName,
+    SYSTEM: {},
+    CURRENT_NODES: []
+  };
+  
+  if (!TABS.activeTabId) {
+    TABS.activeTabId = tabId;
+  }
+  
+  notifyTabUpdate();
+  return tabId;
+}
+
+export function switchTab(tabId) {
+  if (!TABS.tabs[tabId]) {
+    console.warn(`Tab ${tabId} does not exist`);
+    return false;
+  }
+  
+  TABS.activeTabId = tabId;
+  refreshCanvas();
+  notifyTabUpdate();
+  return true;
+}
+
+export function deleteTab(tabId) {
+  if (!TABS.tabs[tabId]) return false;
+  
+  delete TABS.tabs[tabId];
+  
+  if (TABS.activeTabId === tabId) {
+    const remainingTabs = Object.keys(TABS.tabs);
+    TABS.activeTabId = remainingTabs.length > 0 ? remainingTabs[0] : null;
+  }
+  
+  if (Object.keys(TABS.tabs).length === 0) {
+    createTab();
+  }
+  
+  refreshCanvas();
+  notifyTabUpdate();
+  return true;
+}
+
+export function renameTab(tabId, newName) {
+  if (!TABS.tabs[tabId]) return false;
+  
+  TABS.tabs[tabId].name = newName;
+  notifyTabUpdate();
+  return true;
+}
+
+export function getAllTabs() {
+  return Object.keys(TABS.tabs).map(id => ({
+    id,
+    name: TABS.tabs[id].name,
+    isActive: id === TABS.activeTabId
+  }));
+}
+
+if (Object.keys(TABS.tabs).length === 0) {
+  createTab();
+}
 
 // Adds new module instances to the SYSTEM
 // Function generated with help from GPT-5
 export function addModuleInstance(name, x = 0, y = 0) {
-  const count = Object.keys(SYSTEM).filter(k => k.startsWith(name)).length;
+  const activeSystem = getActiveSystem();
+  const activeNodes = getActiveCurrentNodes();
+  
+  const count = Object.keys(activeSystem).filter(k => k.startsWith(name)).length;
   const id = count + 1;
   const key = `${name}${id}`;
 
-  SYSTEM[key] = {
+  activeSystem[key] = {
     State: null,
     Truth: name,
     Inputs: [],
@@ -243,17 +380,18 @@ export function addModuleInstance(name, x = 0, y = 0) {
   };
 
   if (name == "IN") {
-    CURRENT_NODES.push(key);
-    console.log("Current nodes updated:", CURRENT_NODES);
+    activeNodes.push(key);
+    console.log("Current nodes updated:", activeNodes);
   }
 
-  console.log("Module added:", key, SYSTEM);
+  console.log("Module added:", key, activeSystem);
   return key;
 }
 
 export function updateModulePosition(key, x, y) {
-  if (SYSTEM[key]) {
-    SYSTEM[key].Position = {
+  const activeSystem = getActiveSystem();
+  if (activeSystem[key]) {
+    activeSystem[key].Position = {
       x,
       y
     };
@@ -263,7 +401,7 @@ export function updateModulePosition(key, x, y) {
 export function exportData() {
   const combined = {
     truthTable: TRUTHTABLE,
-    system: SYSTEM
+    tabs: TABS
   };
   const blob = new Blob([JSON.stringify(combined, null, 2)], {
     type: 'application/json'
@@ -283,7 +421,15 @@ export function importData(file) {
   reader.onload = (e) => {
     const contents = e.target.result;
     const data = JSON.parse(contents);
-    Object.assign(SYSTEM, data.system);
+    
+    if (data.tabs) {
+      // New format with tabs
+      Object.assign(TABS, data.tabs);
+    } else if (data.system) {
+      // Legacy format - import into active tab
+      const activeSystem = getActiveSystem();
+      Object.assign(activeSystem, data.system);
+    }
   };
   reader.readAsText(file);
   notifyModuleUpdate();
@@ -293,7 +439,6 @@ export function importData(file) {
 function tuple(arr) {
   return arr.join(",");
 }
-
 
 // function generated with help from Gemini 3
 function resolve_local_node(node, localSystem) {
@@ -323,7 +468,8 @@ function resolve_local_node(node, localSystem) {
 
 // function resolves module subsystem
 function resolve_subsystem(nodeKey, subsystemDef, inputNodesList, outputNodesList, existingState) {
-
+  const activeSystem = getActiveSystem();
+  
   let localSystem;
   if (existingState) {
     localSystem = existingState;
@@ -331,7 +477,7 @@ function resolve_subsystem(nodeKey, subsystemDef, inputNodesList, outputNodesLis
     localSystem = JSON.parse(JSON.stringify(subsystemDef));
   }
 
-  const globalInputs = SYSTEM[nodeKey]["Inputs"];
+  const globalInputs = activeSystem[nodeKey]["Inputs"];
   
   for (let i = 0; i < inputNodesList.length; i++) {
     let localInputID = inputNodesList[i];
@@ -339,7 +485,7 @@ function resolve_subsystem(nodeKey, subsystemDef, inputNodesList, outputNodesLis
 
     if (globalInputs[i]) {
       let driverKey = globalInputs[i].key;
-      let driverNode = SYSTEM[driverKey];
+      let driverNode = activeSystem[driverKey];
       
       if (driverNode && driverNode.State !== null) {
         if(Array.isArray(driverNode.State)) {
@@ -388,15 +534,15 @@ function resolve_subsystem(nodeKey, subsystemDef, inputNodesList, outputNodesLis
   };
 }
 
-
 export function resolve_node(node) {
-  if (!SYSTEM[node]) return;
+  const activeSystem = getActiveSystem();
+  if (!activeSystem[node]) return;
 
-  const type = SYSTEM[node]["Truth"];
+  const type = activeSystem[node]["Truth"];
   const moduleDef = TRUTHTABLE[type];
   if (moduleDef.Subsystem) {
   
-    const previousState = SYSTEM[node]["InternalState"] || null;
+    const previousState = activeSystem[node]["InternalState"] || null;
 
     const result = resolve_subsystem(
       node,
@@ -406,15 +552,15 @@ export function resolve_node(node) {
       previousState
     );
 
-    SYSTEM[node]["InternalState"] = result.newState;
-    SYSTEM[node]["State"] = result.outputs;
+    activeSystem[node]["InternalState"] = result.newState;
+    activeSystem[node]["State"] = result.outputs;
 
   } 
   else {
     const inputs = [];
 
-    for (const conn of SYSTEM[node]["Inputs"]) {
-      const sourceNode = SYSTEM[conn.key];
+    for (const conn of activeSystem[node]["Inputs"]) {
+      const sourceNode = activeSystem[conn.key];
 
       if (!sourceNode || sourceNode["State"] === undefined) {
         inputs.push(0);
@@ -430,25 +576,27 @@ export function resolve_node(node) {
     }
 
     if (inputs.length == 0) {
-      inputs.push(SYSTEM[node]["State"]);
+      inputs.push(activeSystem[node]["State"]);
     }
 
     if (moduleDef["Logic"]) {
       let state = moduleDef["Logic"][tuple(inputs)];
-      SYSTEM[node]["State"] = state;
+      activeSystem[node]["State"] = state;
     }
   }
 }
 
-
 export function simulate() {
+  const activeSystem = getActiveSystem();
+  const activeNodes = getActiveCurrentNodes();
+  
   let temp_nodes = [];
-  for (const node of CURRENT_NODES) {
-    if (node != undefined && SYSTEM[node]) {
+  for (const node of activeNodes) {
+    if (node != undefined && activeSystem[node]) {
       resolve_node(node);
 
-      if (SYSTEM[node]) { 
-        for (const output of SYSTEM[node]["Outputs"]) {
+      if (activeSystem[node]) { 
+        for (const output of activeSystem[node]["Outputs"]) {
           if (!temp_nodes.includes(output.key)) {
             if (output !== "OUT") {
               temp_nodes.push(output.key);
@@ -458,11 +606,11 @@ export function simulate() {
       }
     }
   }
-  CURRENT_NODES = [];
-  CURRENT_NODES = temp_nodes;
+  
+  // Clear and update current nodes
+  activeNodes.length = 0;
+  activeNodes.push(...temp_nodes);
 }
-
-let canvasRefreshFn = null;
 
 export function registerCanvasRefresh(fn) {
   canvasRefreshFn = fn;
@@ -472,8 +620,6 @@ export function refreshCanvas() {
   if (canvasRefreshFn) canvasRefreshFn();
 }
 
-let moduleUpdateCallbacks = [];
-
 export function registerModuleUpdateCallback(fn) {
   moduleUpdateCallbacks.push(fn);
 }
@@ -482,14 +628,25 @@ function notifyModuleUpdate() {
   moduleUpdateCallbacks.forEach(fn => fn());
 }
 
+export function registerTabUpdateCallback(fn) {
+  tabUpdateCallbacks.push(fn);
+}
+
+function notifyTabUpdate() {
+  tabUpdateCallbacks.forEach(fn => fn());
+}
+
 export function createModule(moduleName) {
   if (!moduleName || moduleName.trim() === '') return null;
 
+  const activeSystem = getActiveSystem();
+  const activeNodes = getActiveCurrentNodes();
+  
   let inputGates = [];
   let outputGates = [];
 
-  for (const node in SYSTEM) {
-    const truthType = SYSTEM[node]["Truth"];
+  for (const node in activeSystem) {
+    const truthType = activeSystem[node]["Truth"];
     if (truthType === "IN") inputGates.push(node);
     else if (truthType === "OUT") outputGates.push(node);
   }
@@ -497,10 +654,10 @@ export function createModule(moduleName) {
   if (inputGates.length === 0 && outputGates.length === 0) return null;
 
   // sort inputs and outputs by their y position for consistent port ordering
-  inputGates.sort((a, b) => SYSTEM[a].Position.y - SYSTEM[b].Position.y);
-  outputGates.sort((a, b) => SYSTEM[a].Position.y - SYSTEM[b].Position.y);
+  inputGates.sort((a, b) => activeSystem[a].Position.y - activeSystem[b].Position.y);
+  outputGates.sort((a, b) => activeSystem[a].Position.y - activeSystem[b].Position.y);
 
-  const subsystemStructure = JSON.parse(JSON.stringify(SYSTEM));
+  const subsystemStructure = JSON.parse(JSON.stringify(activeSystem));
   const numInputs = inputGates.length;
   const numOutputs = outputGates.length;
   
@@ -523,7 +680,6 @@ export function createModule(moduleName) {
   if (numOutputs === 1) outputPorts.push({ x: 70, y: 33 });
   else for(let i=0; i<numOutputs; i++) outputPorts.push({ x: 70, y: 20 + (i * 26) });
 
-
   const graphic = `
   <svg viewBox="0 -8 100 60" xmlns="http://www.w3.org/2000/svg">
     <rect x="20" y="10" width="50" height="40" fill="#e3e3e3ff" stroke="#455a64" stroke-width="2" rx="3"/>
@@ -542,32 +698,37 @@ export function createModule(moduleName) {
   };
 
   notifyModuleUpdate();
-  SYSTEM = {};
-  CURRENT_NODES = [];
+  
+  Object.keys(activeSystem).forEach(key => delete activeSystem[key]);
+  activeNodes.length = 0;
+  
   refreshCanvas();
   return moduleName;
 }
 
 export function updateCurrentNodes(key, state) {
-  const idx = CURRENT_NODES.indexOf(key);
+  const activeNodes = getActiveCurrentNodes();
+  const idx = activeNodes.indexOf(key);
   if (idx === -1) {
-    CURRENT_NODES.push(key);
+    activeNodes.push(key);
   }
 }
 
 export function deleteModuleAndConnections(keyToDelete) {
-  if (!SYSTEM[keyToDelete]) return;
+  const activeSystem = getActiveSystem();
+  const activeNodes = getActiveCurrentNodes();
+  
+  if (!activeSystem[keyToDelete]) return;
 
-  SYSTEM[keyToDelete].State = null;
+  activeSystem[keyToDelete].State = null;
 
-  for (const output of SYSTEM[keyToDelete].Outputs) {
+  for (const output of activeSystem[keyToDelete].Outputs) {
     resolve_node(output.key);
-    CURRENT_NODES.push(output.key);
-    console.log("Added to current nodes after deletion:", CURRENT_NODES);
-
+    activeNodes.push(output.key);
+    console.log("Added to current nodes after deletion:", activeNodes);
   }
 
-  for (const [otherKey, gate] of Object.entries(SYSTEM)) {
+  for (const [otherKey, gate] of Object.entries(activeSystem)) {
     if (otherKey === keyToDelete) continue;
 
     if (Array.isArray(gate.Inputs)) {
@@ -579,16 +740,15 @@ export function deleteModuleAndConnections(keyToDelete) {
     }
   }
 
-  const idx = CURRENT_NODES.indexOf(keyToDelete);
+  const idx = activeNodes.indexOf(keyToDelete);
   if (idx !== -1) {
-    CURRENT_NODES.splice(idx, 1);
+    activeNodes.splice(idx, 1);
   }
 
-  delete SYSTEM[keyToDelete];
+  delete activeSystem[keyToDelete];
 
   refreshCanvas();
 }
-
 
 // --- Simulation loop control ---
 let simulationRunning = false;
@@ -601,19 +761,16 @@ const SIM_SPEEDS = {
   2: 100
 };
 
-
 export function startSimulationLoop() {
   if (simulationRunning) return;
   simulationRunning = true;
   simulationLoop();
 }
 
-
 export function stopSimulationLoop() {
   simulationRunning = false;
   if (simulationTimeout) clearTimeout(simulationTimeout);
 }
-
 
 function simulationLoop() {
   if (!simulationRunning) return;

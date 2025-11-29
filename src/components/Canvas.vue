@@ -1,53 +1,102 @@
 <template>
-  <div class="canvas" ref="canvas" @dragover.prevent @drop="handleDrop">
-    <svg class="wires-layer" width="100%" height="100%">
-      <line
-        v-for="(line, i) in getAllConnections()"
-        :key="i"
-        :x1="line.x1 + 5"
-        :y1="line.y1 + 5"
-        :x2="line.x2 + 5"
-        :y2="line.y2 + 5"
-        :stroke="line.color"
-        stroke-width="2"
-      />
-    </svg>
-
-    <div
-      v-for="(module, key) in SYSTEM"
-      :key="key"
-      class="module"
-      :style="{ left: module.Position.x + 'px', top: module.Position.y + 'px' }"
-      @pointerdown="startMove(key, $event)"
-      @click="moduleSelected(key, $event)"
-    >
-      <div class="module-body" v-html="getModuleGraphic(module)"></div>
-
+  <div class="canvas-container">
+    <!-- Tab Bar -->
+    <div class="tab-bar">
       <div
-        v-for="(port, index) in getInputPorts(module)"
-        :key="'in-' + index"
-        class="port input-port"
-        @click.stop="handleInputClick(key, index)"
-        :style="{ left: port.x + 'px', top: port.y + 'px' }"
-      ></div>
-
-      <div
-        v-for="(port, index) in getOutputPorts(module)"
-        :key="'out-' + index"
-        class="port output-port"
-        @click.stop="handleOutputClick(key, index)"
-        :style="{ left: port.x + 'px', top: port.y + 'px' }"
-      ></div>
+        v-for="tab in tabs"
+        :key="tab.id"
+        class="tab"
+        :class="{ active: tab.isActive }"
+        @click="switchToTab(tab.id)"
+        @dblclick="startRenaming(tab.id)"
+      >
+        <input
+          v-if="renamingTab === tab.id"
+          v-model="newTabName"
+          @blur="finishRenaming"
+          @keyup.enter="finishRenaming"
+          @keyup.esc="cancelRenaming"
+          class="tab-rename-input"
+          ref="renameInput"
+        />
+        <span v-else class="tab-name">{{ tab.name }}</span>
+        <button
+          v-if="tabs.length > 1"
+          @click.stop="closeTab(tab.id)"
+          class="tab-close"
+        >
+          ×
+        </button>
+      </div>
+      <button @click="createNewTab" class="new-tab-button" title="Create new tab">
+        +
+      </button>
     </div>
 
-    <div class="trash-zone" ref="trashZone">
-      🗑️
+    <!-- Canvas Area -->
+    <div class="canvas" ref="canvas" @dragover.prevent @drop="handleDrop">
+      <svg class="wires-layer" width="100%" height="100%">
+        <line
+          v-for="(line, i) in getAllConnections()"
+          :key="i"
+          :x1="line.x1 + 5"
+          :y1="line.y1 + 5"
+          :x2="line.x2 + 5"
+          :y2="line.y2 + 5"
+          :stroke="line.color"
+          stroke-width="2"
+        />
+      </svg>
+
+      <div
+        v-for="(module, key) in SYSTEM"
+        :key="key"
+        class="module"
+        :style="{ left: module.Position.x + 'px', top: module.Position.y + 'px' }"
+        @pointerdown="startMove(key, $event)"
+        @click="moduleSelected(key, $event)"
+      >
+        <div class="module-body" v-html="getModuleGraphic(module)"></div>
+
+        <div
+          v-for="(port, index) in getInputPorts(module)"
+          :key="'in-' + index"
+          class="port input-port"
+          @click.stop="handleInputClick(key, index)"
+          :style="{ left: port.x + 'px', top: port.y + 'px' }"
+        ></div>
+
+        <div
+          v-for="(port, index) in getOutputPorts(module)"
+          :key="'out-' + index"
+          class="port output-port"
+          @click.stop="handleOutputClick(key, index)"
+          :style="{ left: port.x + 'px', top: port.y + 'px' }"
+        ></div>
+      </div>
+
+      <div class="trash-zone" ref="trashZone">
+        🗑️
+      </div>
     </div>
   </div>
 </template>
 
 <script>
-import { SYSTEM, TRUTHTABLE, addModuleInstance, updateModulePosition, registerCanvasRefresh, deleteModuleAndConnections } from "../sim.js";
+import { 
+  SYSTEM, 
+  TRUTHTABLE, 
+  addModuleInstance, 
+  updateModulePosition, 
+  registerCanvasRefresh, 
+  deleteModuleAndConnections,
+  getAllTabs,
+  createTab,
+  switchTab,
+  deleteTab,
+  renameTab,
+  registerTabUpdateCallback
+} from "../sim.js";
 
 export default {
   name: "CanvasArea",
@@ -58,7 +107,10 @@ export default {
       activeKey: null,
       offset: { x: 0, y: 0 },
       selectedOutput: null,
-      isOverTrash: false
+      isOverTrash: false,
+      tabs: [],
+      renamingTab: null,
+      newTabName: ""
     };
   },
   mounted() {
@@ -66,8 +118,54 @@ export default {
       this.SYSTEM = SYSTEM;
       this.$forceUpdate();
     });
+
+    registerTabUpdateCallback(() => {
+      this.tabs = getAllTabs();
+      this.$forceUpdate();
+    });
+
+    this.tabs = getAllTabs();
   },
   methods: {
+    createNewTab() {
+      createTab();
+    },
+
+    switchToTab(tabId) {
+      switchTab(tabId);
+    },
+
+    closeTab(tabId) {
+      deleteTab(tabId);
+    },
+
+    startRenaming(tabId) {
+      const tab = this.tabs.find(t => t.id === tabId);
+      if (tab) {
+        this.renamingTab = tabId;
+        this.newTabName = tab.name;
+        this.$nextTick(() => {
+          if (this.$refs.renameInput && this.$refs.renameInput[0]) {
+            this.$refs.renameInput[0].focus();
+            this.$refs.renameInput[0].select();
+          }
+        });
+      }
+    },
+
+    finishRenaming() {
+      if (this.renamingTab && this.newTabName.trim()) {
+        renameTab(this.renamingTab, this.newTabName.trim());
+      }
+      this.renamingTab = null;
+      this.newTabName = "";
+    },
+
+    cancelRenaming() {
+      this.renamingTab = null;
+      this.newTabName = "";
+    },
+
     handleDrop(e) {
       const moduleName = e.dataTransfer.getData("moduleName");
       if (!moduleName) return;
@@ -134,9 +232,11 @@ export default {
     moduleSelected(key, e) {
       this.$emit("moduleSelected", key);
     },
+
     handleOutputClick(key, portIndex) {
       this.selectedOutput = { key, portIndex };
     },
+
     handleInputClick(targetKey, portIndex) {
       if (!this.selectedOutput) return;
       const fromKey = this.selectedOutput.key;
@@ -159,6 +259,7 @@ export default {
     getInputPorts(module) {
       return this.TRUTHTABLE[module.Truth]?.INPUT_PORTS || [];
     },
+
     getOutputPorts(module) {
       return this.TRUTHTABLE[module.Truth]?.OUTPUT_PORTS || [];
     },
@@ -215,10 +316,112 @@ export default {
 </script>
 
 <style scoped>
+.canvas-container {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.tab-bar {
+  display: flex;
+  background: #f5f5f5;
+  border-bottom: 2px solid #cfcfcf;
+  padding: 4px 8px;
+  gap: 2px;
+  min-height: 40px;
+  align-items: center;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #e0e0e0;
+  border: 1px solid #ccc;
+  border-radius: 6px 6px 0 0;
+  padding: 6px 12px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  max-width: 180px;
+  min-width: 60px;
+}
+
+.tab:hover {
+  background: #d5d5d5;
+}
+
+.tab.active {
+  background: #ffffff;
+  border-bottom-color: #ffffff;
+  font-weight: 500;
+}
+
+.tab-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+}
+
+.tab-rename-input {
+  background: transparent;
+  border: 1px solid #007acc;
+  border-radius: 3px;
+  padding: 2px 4px;
+  font-size: 14px;
+  min-width: 60px;
+  max-width: 120px;
+}
+
+.tab-close {
+  background: none;
+  border: none;
+  color: #666;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+  padding: 0;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  transition: all 0.2s ease;
+}
+
+.tab-close:hover {
+  background: #ff6666;
+  color: white;
+}
+
+.new-tab-button {
+  background: #f0f0f0;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: bold;
+  color: #666;
+  transition: all 0.2s ease;
+  min-width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.new-tab-button:hover {
+  background: #007acc;
+  color: white;
+  border-color: #007acc;
+}
+
 .canvas {
   position: relative;
-  width: 99%;
-  height: 96%;
+  flex: 1;
   margin: 10px;
   border-radius: 12px;
   overflow: hidden;
@@ -248,6 +451,7 @@ export default {
   transition: transform 0.1s ease, box-shadow 0.2s ease;
   z-index: 5;
 }
+
 .module-body {
   width: 100%;
   height: 100%;
@@ -264,13 +468,16 @@ export default {
   transition: all 0.15s ease;
   z-index: 10;
 }
+
 .port:hover {
   background: #4caf50;
   transform: scale(1.3);
 }
+
 .input-port {
   left: -6px;
 }
+
 .output-port {
   right: -6px;
 }
@@ -293,6 +500,7 @@ export default {
   transition: background-color 0.2s ease, transform 0.2s ease;
   z-index: 20;
 }
+
 .trash-zone:hover {
   transform: translateX(-50%) scale(1.1);
 }
