@@ -11,24 +11,41 @@
       <button @click="triggerFileInput">Import File</button>
 
       <!-- Simulation Control Buttons -->
-      <button 
-        :class="{ active: currentMode === 0 }"
-        @click="setMode(0)"
-      >
-        ⏸ Pause
-      </button>
-      <button 
-        :class="{ active: currentMode === 1 }"
-        @click="setMode(1)"
-      >
-        ▶ Normal
-      </button>
-      <button 
-        :class="{ active: currentMode === 2 }"
-        @click="setMode(2)"
-      >
-        ⚡ Fast
-      </button>
+      <div class="simulation-controls">
+        <button 
+          :class="{ active: !isRunning }"
+          @click="pauseSimulation"
+        >
+          ⏸ Pause
+        </button>
+        <button 
+          :class="{ active: isRunning }"
+          @click="startSimulation"
+        >
+          ▶ Play
+        </button>
+        <button @click="stepSimulation">
+          ⏭ Step
+        </button>
+      </div>
+
+      <!-- Speed control - only visible when simulation is running -->
+      <div v-if="isRunning" class="speed-control">
+        <label>Speed: {{ speedLabels[currentSpeed] }}</label>
+        <input 
+          type="range" 
+          min="0" 
+          max="4" 
+          step="1"
+          v-model="currentSpeed" 
+          @input="updateSpeed"
+          class="speed-slider"
+        />
+        <div class="speed-labels">
+          <span>Slowest</span>
+          <span>Fastest</span>
+        </div>
+      </div>
 
       <button @click="promptCreateModule">Create Module</button>
     </div>
@@ -63,8 +80,10 @@ import {
   refreshCanvas, 
   updateCurrentNodes,
   startSimulationLoop,
-  setSimulationMode,
-  STEP_BY_STEP_MODE
+  stopSimulationLoop,
+  stepSimulation,
+  setSimulationSpeed,
+  getSimulationState
 } from '../sim.js';
 
 export default {
@@ -73,11 +92,16 @@ export default {
     return {
       selectedModule: null,
       selectedKey: null,
-      currentMode: STEP_BY_STEP_MODE
+      currentSpeed: 2, // Default to medium speed (index 2)
+      isRunning: false,
+      speedLabels: ['Slowest', 'Slow', 'Medium', 'Fast', 'Fastest']
     };
   },
   mounted() {
-    startSimulationLoop();
+    // Set initial speed
+    setSimulationSpeed(this.currentSpeed);
+    // Check initial simulation state
+    this.isRunning = getSimulationState();
   },
   methods: {
     displayModuleDetails(key) {
@@ -110,9 +134,27 @@ export default {
       refreshCanvas();
     },
 
-    setMode(mode) {
-      this.currentMode = mode;
-      setSimulationMode(mode);
+    startSimulation() {
+      startSimulationLoop();
+      this.isRunning = true;
+    },
+
+    pauseSimulation() {
+      stopSimulationLoop();
+      this.isRunning = false;
+    },
+
+    stepSimulation() {
+      // Automatically pause when stepping
+      if (this.isRunning) {
+        this.pauseSimulation();
+      }
+      stepSimulation();
+      refreshCanvas();
+    },
+
+    updateSpeed() {
+      setSimulationSpeed(this.currentSpeed);
     },
 
     promptCreateModule() {
@@ -147,6 +189,63 @@ export default {
   flex-direction: column;
   gap: 10px;
   margin-bottom: 20px;
+}
+
+/* --- Simulation Controls --- */
+.simulation-controls {
+  display: flex;
+  gap: 8px;
+}
+
+.simulation-controls button {
+  flex: 1;
+}
+
+/* --- Speed Control --- */
+.speed-control {
+  margin: 10px 0;
+  transition: opacity 0.3s ease, max-height 0.3s ease;
+}
+
+.speed-control label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 500;
+  color: #333;
+}
+
+.speed-slider {
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: #ddd;
+  outline: none;
+  margin-bottom: 5px;
+}
+
+.speed-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #4caf50;
+  cursor: pointer;
+}
+
+.speed-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #4caf50;
+  cursor: pointer;
+  border: none;
+}
+
+.speed-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #666;
 }
 
 /* --- Buttons --- */

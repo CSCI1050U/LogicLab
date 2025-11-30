@@ -760,13 +760,16 @@ export function deleteModuleAndConnections(keyToDelete) {
 // --- Simulation loop control ---
 let simulationRunning = false;
 let simulationTimeout = null;
+let currentSimulationSpeed = 2;
 
 // Speeds (in milliseconds)
-const SIM_SPEEDS = {
-  0: null,
-  1: 500,
-  2: 100
-};
+const SIM_SPEEDS = [
+  1000, // Slowest
+  500,  // Slow
+  200,  // Medium
+  100,  // Fast
+  50    // Fastest
+];
 
 export function startSimulationLoop() {
   if (simulationRunning) return;
@@ -779,13 +782,28 @@ export function stopSimulationLoop() {
   if (simulationTimeout) clearTimeout(simulationTimeout);
 }
 
-function simulationLoop() {
-  if (!simulationRunning) return;
+export function stepSimulation() {
+  try {
+    simulate();
+  } catch (err) {
+    console.error("Simulation step failed:", err);
+  }
+}
 
-  if (STEP_BY_STEP_MODE === 0) {
-    simulationTimeout = setTimeout(simulationLoop, 200);
+export function setSimulationSpeed(speedIndex) {
+  if (speedIndex < 0 || speedIndex >= SIM_SPEEDS.length) {
+    console.warn("Invalid simulation speed index:", speedIndex);
     return;
   }
+  currentSimulationSpeed = speedIndex;
+}
+
+export function getSimulationState() {
+  return simulationRunning;
+}
+
+function simulationLoop() {
+  if (!simulationRunning) return;
 
   try {
     simulate();
@@ -794,14 +812,6 @@ function simulationLoop() {
     console.error("Simulation step failed:", err);
   }
 
-  const delay = SIM_SPEEDS[STEP_BY_STEP_MODE] ?? 500;
+  const delay = SIM_SPEEDS[currentSimulationSpeed];
   simulationTimeout = setTimeout(simulationLoop, delay);
-}
-
-export function setSimulationMode(mode) {
-  if (![0, 1, 2].includes(mode)) {
-    console.warn("Invalid simulation mode:", mode);
-    return;
-  }
-  STEP_BY_STEP_MODE = mode;
 }
