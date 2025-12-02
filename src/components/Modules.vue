@@ -1,16 +1,57 @@
 <template>
-  <div class="modules">
-    <h2 class="modules-title">Modules</h2>
-    <div class="modules-grid">
-      <div
-        v-for="(object, name) in moduleSvgs"
-        :key="name"
-        class="module-item"
-        v-html="object.Graphic"
-        draggable="true"
-        @dragstart="onDragStart(name, $event)"
-        :title="name"
-      ></div>
+  <div class="modules-container" :class="{ collapsed: isCollapsed }">
+    <!-- Toggle Tab -->
+    <div class="toggle-tab" @click="toggleCollapse">
+      <span class="tab-text">{{ isCollapsed ? 'Modules ▲' : 'Modules ▼' }}</span>
+    </div>
+    
+    <!-- Modules Panel -->
+    <div class="modules-panel" v-show="!isCollapsed">
+      <!-- Category Tabs -->
+      <div class="category-tabs">
+        <button 
+          v-for="category in availableCategories" 
+          :key="category"
+          :class="['category-tab', { active: selectedCategory === category }]"
+          @click="selectedCategory = category"
+        >
+          {{ category }}
+        </button>
+      </div>
+      
+      <div class="modules-content">
+        <!-- Left Arrow -->
+        <button 
+          class="scroll-arrow scroll-arrow-left"
+          :class="{ disabled: !canScrollLeft }"
+          @click="scrollLeft"
+          :disabled="!canScrollLeft"
+        >
+          ‹
+        </button>
+        
+        <div class="modules-grid">
+          <div
+            v-for="([name, object]) in visibleModules"
+            :key="name"
+            class="module-item"
+            v-html="object.Graphic"
+            draggable="true"
+            @dragstart="onDragStart(name, $event)"
+            :title="name"
+          ></div>
+        </div>
+        
+        <!-- Right Arrow -->
+        <button 
+          class="scroll-arrow scroll-arrow-right"
+          :class="{ disabled: !canScrollRight }"
+          @click="scrollRight"
+          :disabled="!canScrollRight"
+        >
+          ›
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -21,12 +62,64 @@ import { TRUTHTABLE, registerModuleUpdateCallback } from "../sim.js";
 export default {
   name: "Modules",
   data() {
-    return { moduleSvgs: { ...TRUTHTABLE } };
+    return { 
+      moduleSvgs: { ...TRUTHTABLE },
+      isCollapsed: false,
+      selectedCategory: "All",
+      scrollOffset: 0
+    };
+  },
+  computed: {
+    availableCategories() {
+      // Always show all predefined categories, even if empty
+      return ["All", "Basic Gates", "Custom Modules", "Advanced Components"];
+    },
+    
+    filteredModules() {
+      if (this.selectedCategory === "All") {
+        return this.moduleSvgs;
+      }
+      
+      const filtered = {};
+      Object.entries(this.moduleSvgs).forEach(([name, module]) => {
+        if (module.Categories && module.Categories.includes(this.selectedCategory)) {
+          filtered[name] = module;
+        }
+      });
+      return filtered;
+    },
+    
+    filteredModulesArray() {
+      return Object.entries(this.filteredModules);
+    },
+    
+    maxVisibleModules() {
+      // Responsive number of visible modules
+      if (window.innerWidth <= 768) return 5;
+      if (window.innerWidth <= 900) return 6;
+      return 8; // Desktop
+    },
+    
+    canScrollLeft() {
+      return this.scrollOffset > 0;
+    },
+    
+    canScrollRight() {
+      return this.scrollOffset < this.filteredModulesArray.length - this.maxVisibleModules;
+    },
+    
+    visibleModules() {
+      return this.filteredModulesArray.slice(this.scrollOffset, this.scrollOffset + this.maxVisibleModules);
+    }
   },
   mounted() {
     registerModuleUpdateCallback(() => this.refreshModules());
   },
   methods: {
+    toggleCollapse() {
+      this.isCollapsed = !this.isCollapsed;
+    },
+    
     onDragStart(name, event) {
       event.dataTransfer.setData("moduleName", name);
       const target = event.target.cloneNode(true);
@@ -35,75 +128,317 @@ export default {
       event.dataTransfer.setDragImage(target, 40, 30);
       setTimeout(() => document.body.removeChild(target), 0);
     },
+    
     refreshModules() {
       this.moduleSvgs = { ...TRUTHTABLE };
+      this.scrollOffset = 0; // Reset scroll when modules update
+    },
+    
+    scrollLeft() {
+      if (this.canScrollLeft) {
+        this.scrollOffset = Math.max(0, this.scrollOffset - 1);
+      }
+    },
+    
+    scrollRight() {
+      if (this.canScrollRight) {
+        const maxOffset = Math.max(0, this.filteredModulesArray.length - this.maxVisibleModules);
+        this.scrollOffset = Math.min(maxOffset, this.scrollOffset + 1);
+      }
+    }
+  },
+  
+  watch: {
+    selectedCategory() {
+      this.scrollOffset = 0; // Reset scroll when changing categories
     }
   }
 };
 </script>
 
 <style scoped>
-.modules {
-  position: relative;
-  background: #f5f5f5;
-  height: 86%;
-  width: 99%;
-  margin: 12px auto;
-  border: 2px solid #bcbcbc;
-  border-radius: 10px;
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.1);
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 10px 15px;
+
+.modules-container {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 900;
+  transition: all 0.3s ease;
+  max-width: 90vw;
 }
 
-.modules-title {
-  font-family: "Segoe UI", sans-serif;
-  font-size: 16px;
-  font-weight: bold;
-  color: #444;
-  margin: 0 0 8px 8px;
-  letter-spacing: 0.5px;
+.modules-container.collapsed {
+  bottom: 0;
 }
+
+.toggle-tab {
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(2px);
+  border: 2px solid rgba(226, 232, 240, 0.9);
+  border-bottom: none;
+  border-radius: 12px 12px 0 0;
+  padding: 8px 20px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.08);
+  margin: 0 auto;
+  width: fit-content;
+}
+
+.toggle-tab:hover {
+  background: rgba(255, 255, 255, 0.9);
+  transform: translateY(-2px);
+  box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.12);
+}
+
+
+
+.tab-text {
+  font-family: "Segoe UI", sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  color: #333;
+  user-select: none;
+  white-space: nowrap;
+}
+
+
+.modules-panel {
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(2px);
+  border: 2px solid rgba(226, 232, 240, 0.9);
+  border-top: none;
+  border-radius: 12px 12px 12px 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+  animation: slideUp 0.3s ease-out;
+  width: min(760px, 90vw);
+}
+
+
+.category-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 8px 16px;
+  background: rgba(248, 250, 252, 0.8);
+  border-bottom: 2px solid rgba(203, 213, 224, 0.8);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none; 
+  -ms-overflow-style: none; 
+  position: relative;
+  border-radius: 12px 12px 0 0;
+}
+
+.category-tabs::-webkit-scrollbar {
+  display: none; 
+}
+
+.category-tab {
+  background: rgba(255, 255, 255, 0.8);
+  border: 2px solid rgba(203, 213, 224, 0.6);
+  padding: 6px 16px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #4a5568;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border-radius: 8px;
+  min-width: 80px;
+  text-align: center;
+}
+
+
+
+.category-tab:hover {
+  background: rgba(248, 250, 252, 0.95);
+  color: #2d3748;
+  border-color: #94a3b8;
+  transform: translateY(-1px);
+}
+
+.category-tab.active {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: #3b82f6;
+  color: #1e40af;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.2);
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.modules-content {
+  padding: 12px 8px;
+  height: 80px;
+  display: flex;
+  align-items: center;
+  position: relative;
+  overflow: hidden;
+}
+
 
 .modules-grid {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  justify-content: flex-start;
-  align-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 12px;
+  align-items: center;
+  height: 100%;
+  flex: 1;
+  justify-content: center;
+  padding: 0 40px;
+  transition: transform 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
+
 .module-item {
-  background: #e3e3e3;
-  border: 2px solid #999;
+  background: rgba(255, 255, 255, 0.9);
+  border: 2px solid rgba(226, 232, 240, 0.8);
   border-radius: 10px;
-  width: 90px;
-  height: 70px;
+  width: 64px;
+  height: 64px;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
   cursor: grab;
   user-select: none;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  flex-shrink: 0;
+  position: relative;
 }
 
 .module-item svg {
-  width: 70%;
-  height: auto;
-  pointer-events: all;
+  width: 80%;
+  height: 80%;
+  pointer-events: none;
+  display: block;
+  position: relative;
+  z-index: 1;
 }
 
 .module-item:hover {
-  transform: translateY(-3px) scale(1.03);
-  box-shadow: 0 6px 10px rgba(0, 0, 0, 0.12);
-  background: #f8f8f8;
-  border-color: #888;
+  transform: translateY(-2px) scale(1.05);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.15);
+  background: rgba(248, 250, 252, 0.95);
+  border-color: #94a3b8;
 }
 
 .module-item:active {
-  transform: scale(0.98);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+  transform: translateY(-1px) scale(1.02);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.scroll-arrow {
+  background: rgba(255, 255, 255, 0.9);
+  border: 2px solid rgba(226, 232, 240, 0.8);
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: bold;
+  color: #4a5568;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  z-index: 10;
+}
+
+.scroll-arrow:hover:not(.disabled) {
+  background: rgba(248, 250, 252, 0.95);
+  border-color: #94a3b8;
+  color: #2d3748;
+  transform: scale(1.1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.scroll-arrow:active:not(.disabled) {
+  transform: scale(1.05);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.scroll-arrow.disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  background: rgba(248, 250, 252, 0.6);
+  color: #a0aec0;
+  border-color: rgba(226, 232, 240, 0.5);
+}
+
+.scroll-arrow-left {
+  position: absolute;
+  left: 8px;
+}
+
+.scroll-arrow-right {
+  position: absolute;
+  right: 8px;
+}
+
+@media (max-width: 900px) {
+  .modules-panel {
+    width: 100vw;
+    max-width: 90vw;
+  }
+}
+
+@media (max-width: 768px) {
+  .modules-container {
+    bottom: 12px;
+    left: 16px;
+    right: 16px;
+    transform: none;
+  }
+  
+  .modules-panel {
+    width: calc(100vw - 32px);
+  }
+  
+  .modules-grid {
+    gap: 10px;
+  }
+  
+  .module-item {
+    width: 56px;
+    height: 56px;
+  }
+  
+  .modules-content {
+    padding: 8px 4px;
+    height: 72px;
+  }
+  
+  .scroll-arrow {
+    width: 28px;
+    height: 28px;
+    font-size: 14px;
+  }
+  
+  .toggle-tab {
+    padding: 8px 20px;
+  }
+  
+  .tab-text {
+    font-size: 12px;
+  }
+  
+  .category-tab {
+    padding: 6px 12px;
+    font-size: 12px;
+  }
 }
 </style>

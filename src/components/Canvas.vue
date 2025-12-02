@@ -362,11 +362,11 @@ export default {
 
 .tab-bar {
   display: flex;
-  background: #f5f5f5;
-  border-bottom: 2px solid #cfcfcf;
-  padding: 4px 8px;
+  background: #2d2d2d;
+  border-bottom: 1px solid #444;
+  padding: 0 8px;
   gap: 2px;
-  min-height: 40px;
+  min-height: 36px;
   align-items: center;
 }
 
@@ -374,39 +374,43 @@ export default {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #e0e0e0;
-  border: 1px solid #ccc;
-  border-radius: 6px 6px 0 0;
-  padding: 6px 12px;
+  background: #3a3a3a;
+  border: none;
+  border-radius: 4px 4px 0 0;
+  padding: 8px 12px;
   cursor: pointer;
   transition: all 0.2s ease;
   max-width: 180px;
   min-width: 60px;
+  color: #cccccc;
+  font-size: 13px;
 }
 
 .tab:hover {
-  background: #d5d5d5;
+  background: #4a4a4a;
+  color: #ffffff;
 }
 
 .tab.active {
-  background: #ffffff;
-  border-bottom-color: #ffffff;
+  background: #fdfdfd;
+  color: #333333;
   font-weight: 500;
 }
 
 .tab.edit-tab {
-  background: #3a3a3a;
+  background: #1e1e1e;
   color: #ffffff;
-  border-color: #555;
+  border-left: 3px solid #007acc;
 }
 
 .tab.edit-tab:hover {
-  background: #4a4a4a;
+  background: #2d2d2d;
 }
 
 .tab.edit-tab.active {
-  background: #2d2d2d;
-  border-bottom-color: #2d2d2d;
+  background: #1e1e1e;
+  color: #ffffff;
+  border-left: 3px solid #4fc3f7;
 }
 
 .tab-name {
@@ -417,96 +421,99 @@ export default {
 }
 
 .tab-rename-input {
-  background: transparent;
+  background: #1e1e1e;
   border: 1px solid #007acc;
   border-radius: 3px;
   padding: 2px 4px;
-  font-size: 14px;
+  font-size: 13px;
   min-width: 60px;
   max-width: 120px;
+  color: #ffffff;
 }
 
 .tab-close {
   background: none;
   border: none;
-  color: #666;
-  font-size: 16px;
+  color: #999;
+  font-size: 14px;
   font-weight: bold;
   cursor: pointer;
   padding: 0;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: 3px;
   transition: all 0.2s ease;
+  opacity: 0.7;
 }
 
 .tab-close:hover {
-  background: #ff6666;
+  background: #ff4757;
   color: white;
+  opacity: 1;
 }
 
 .tab-save {
   background: none;
   border: none;
   color: #4caf50;
-  font-size: 14px;
+  font-size: 12px;
   cursor: pointer;
   padding: 0;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: 3px;
   transition: all 0.2s ease;
+  opacity: 0.8;
 }
 
 .tab-save:hover {
   background: #4caf50;
   color: white;
+  opacity: 1;
 }
 
 .unsaved-indicator {
-  color: #ff9800;
+  color: #ffa726;
   font-weight: bold;
   margin-left: 4px;
 }
 
 .new-tab-button {
-  background: #f0f0f0;
-  border: 1px solid #ccc;
-  border-radius: 6px;
-  padding: 6px 12px;
+  background: #444444;
+  border: none;
+  border-radius: 4px;
+  padding: 6px 10px;
   cursor: pointer;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: bold;
-  color: #666;
+  color: #cccccc;
   transition: all 0.2s ease;
-  min-width: 32px;
-  height: 32px;
+  min-width: 28px;
+  height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
+  margin-left: 4px;
 }
 
 .new-tab-button:hover {
   background: #007acc;
   color: white;
-  border-color: #007acc;
 }
 
 .canvas {
   position: relative;
   flex: 1;
-  margin: 10px;
-  border-radius: 12px;
+  margin: 0;
+  border-radius: 0;
   overflow: hidden;
   background-color: #fdfdfd;
-  border: 2px solid #cfcfcf;
-  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.05);
   background-image:
     linear-gradient(to right, #e0e0e0 1px, transparent 1px),
     linear-gradient(to bottom, #e0e0e0 1px, transparent 1px);

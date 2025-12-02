@@ -15,7 +15,8 @@ export let TRUTHTABLE = {
     "OUTPUT_PORTS": [{
       x: 83,
       y: 33
-    }]
+    }],
+    "Categories": ["Basic Gates"]
   },
   "OUT": {
     "Logic": {
@@ -31,7 +32,8 @@ export let TRUTHTABLE = {
       x: 12,
       y: 33
     }],
-    "OUTPUT_PORTS": []
+    "OUTPUT_PORTS": [],
+    "Categories": ["Basic Gates"]
   },
   "OR": {
     "Logic": {
@@ -57,7 +59,8 @@ export let TRUTHTABLE = {
     "OUTPUT_PORTS": [{
       x: 68,
       y: 33
-    }]
+    }],
+    "Categories": ["Basic Gates"]
   },
   "AND": {
     "Logic": {
@@ -83,7 +86,8 @@ export let TRUTHTABLE = {
     "OUTPUT_PORTS": [{
       x: 74,
       y: 33
-    }]
+    }],
+    "Categories": ["Basic Gates"]
   },
   "NAND": {
     "Logic": {
@@ -110,7 +114,8 @@ export let TRUTHTABLE = {
     "OUTPUT_PORTS": [{
       x: 80,
       y: 33
-    }]
+    }],
+    "Categories": ["Basic Gates"]
   },
   "NOR": {
     "Logic": {
@@ -137,7 +142,8 @@ export let TRUTHTABLE = {
     "OUTPUT_PORTS": [{
       x: 72,
       y: 33
-    }]
+    }],
+    "Categories": ["Basic Gates"]
   },
   "XOR": {
     "Logic": {
@@ -164,7 +170,8 @@ export let TRUTHTABLE = {
     "OUTPUT_PORTS": [{
       x: 70,
       y: 33
-    }]
+    }],
+    "Categories": ["Basic Gates"]
   },
   "XNOR": {
     "Logic": {
@@ -192,7 +199,8 @@ export let TRUTHTABLE = {
     "OUTPUT_PORTS": [{
       x: 75,
       y: 33
-    }]
+    }],
+    "Categories": ["Basic Gates"]
   },
   "NOT": {
     "Logic": {
@@ -212,7 +220,8 @@ export let TRUTHTABLE = {
     "OUTPUT_PORTS": [{
       x: 87,
       y: 33
-    }]
+    }],
+    "Categories": ["Basic Gates"]
   }
 };
 
@@ -222,8 +231,7 @@ export let TABS = {
   nextTabId: 1
 };
 
-export let STEP_BY_STEP_MODE = 0; // 0 = paused, 1 = normal, 2 = fast
-
+export let STEP_BY_STEP_MODE = 0; 
 let moduleUpdateCallbacks = [];
 let tabUpdateCallbacks = [];
 let canvasRefreshFn = null;
@@ -769,7 +777,8 @@ export function createModule(moduleName) {
     "OutputNodes": outputGates,
     "Graphic": graphic,
     "INPUT_PORTS": inputPorts,
-    "OUTPUT_PORTS": outputPorts
+    "OUTPUT_PORTS": outputPorts,
+    "Categories": ["Custom Modules"]
   };
 
   // Recreate TRUTHTABLE to ensure new module is at the end
@@ -848,14 +857,14 @@ let simulationRunning = false;
 let simulationTimeout = null;
 let currentSimulationSpeed = 2;
 
-// Speeds (in milliseconds)
-const SIM_SPEEDS = [
-  1000, // Slowest
-  500,  // Slow
-  200,  // Medium
-  100,  // Fast
-  50    // Fastest
-];
+// Base speed in milliseconds (1x = 200ms)
+const BASE_SPEED = 200;
+
+// Speed multipliers: 0.25x, 0.5x, 1x, 2x, 4x
+const SPEED_MULTIPLIERS = [0.25, 0.5, 1, 2, 4];
+
+// Calculate speeds (in milliseconds) - higher multiplier = shorter delay
+const SIM_SPEEDS = SPEED_MULTIPLIERS.map(multiplier => BASE_SPEED / multiplier);
 
 export function startSimulationLoop() {
   if (simulationRunning) return;
