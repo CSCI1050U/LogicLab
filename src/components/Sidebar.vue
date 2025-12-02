@@ -63,6 +63,14 @@
       >
         Toggle Input
       </button>
+      
+      <button
+        v-if="isCreatedModule"
+        @click="editModule"
+        class="edit-module-btn"
+      >
+        Edit Module
+      </button>
     </div>
 
     <div v-else class="no-selection">
@@ -74,6 +82,7 @@
 <script>
 import { 
   SYSTEM, 
+  TRUTHTABLE,
   exportData, 
   importData, 
   createModule, 
@@ -83,7 +92,8 @@ import {
   stopSimulationLoop,
   stepSimulation,
   setSimulationSpeed,
-  getSimulationState
+  getSimulationState,
+  createEditTab
 } from '../sim.js';
 
 export default {
@@ -96,6 +106,13 @@ export default {
       isRunning: false,
       speedLabels: ['Slowest', 'Slow', 'Medium', 'Fast', 'Fastest']
     };
+  },
+  computed: {
+    isCreatedModule() {
+      if (!this.selectedModule || !this.selectedKey) return false;
+      const truthType = this.selectedModule.Truth;
+      return TRUTHTABLE[truthType] && TRUTHTABLE[truthType].Subsystem;
+    }
   },
   mounted() {
     // Set initial speed
@@ -162,6 +179,13 @@ export default {
       if (moduleName && moduleName.trim() !== "") {
         createModule(moduleName.trim());
         refreshCanvas();
+      }
+    },
+
+    editModule() {
+      if (this.selectedModule && this.selectedKey) {
+        const truthType = this.selectedModule.Truth;
+        createEditTab(truthType);
       }
     },
   },
@@ -283,6 +307,17 @@ button:active {
 
 .toggle-btn:hover {
   background-color: #e69500;
+}
+
+/* --- Edit Module Button --- */
+.edit-module-btn {
+  margin-top: 12px;
+  background-color: #007acc;
+  color: #fff;
+}
+
+.edit-module-btn:hover {
+  background-color: #005a9e;
 }
 
 /* --- Module Details --- */

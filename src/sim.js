@@ -296,13 +296,43 @@ export function createTab(name = null) {
   TABS.tabs[tabId] = {
     name: tabName,
     SYSTEM: {},
-    CURRENT_NODES: []
+    CURRENT_NODES: [],
+    isEditTab: false
   };
   
   if (!TABS.activeTabId) {
     TABS.activeTabId = tabId;
   }
   
+  notifyTabUpdate();
+  return tabId;
+}
+
+export function createEditTab(moduleName) {
+  if (!TRUTHTABLE[moduleName] || !TRUTHTABLE[moduleName].Subsystem) {
+    console.warn(`Module ${moduleName} does not have a subsystem to edit`);
+    return null;
+  }
+
+  const tabId = `edit_${moduleName}_${TABS.nextTabId++}`;
+  const tabName = `Edit: ${moduleName}`;
+  
+  // Deep copy the subsystem for editing
+  const subsystemCopy = JSON.parse(JSON.stringify(TRUTHTABLE[moduleName].Subsystem));
+  
+  TABS.tabs[tabId] = {
+    name: tabName,
+    SYSTEM: subsystemCopy,
+    CURRENT_NODES: [],
+    isEditTab: true,
+    originalModuleName: moduleName,
+    hasUnsavedChanges: false
+  };
+  
+  // Switch to the edit tab
+  TABS.activeTabId = tabId;
+  
+  refreshCanvas();
   notifyTabUpdate();
   return tabId;
 }
@@ -350,8 +380,54 @@ export function getAllTabs() {
   return Object.keys(TABS.tabs).map(id => ({
     id,
     name: TABS.tabs[id].name,
-    isActive: id === TABS.activeTabId
+    isActive: id === TABS.activeTabId,
+    isEditTab: TABS.tabs[id].isEditTab || false,
+    hasUnsavedChanges: TABS.tabs[id].hasUnsavedChanges || false
   }));
+}
+
+export function saveEditTab() {
+  const activeTab = TABS.tabs[TABS.activeTabId];
+  if (!activeTab || !activeTab.isEditTab) {
+    console.warn('Current tab is not an edit tab');
+    return false;
+  }
+
+  const moduleName = activeTab.originalModuleName;
+  if (!TRUTHTABLE[moduleName]) {
+    console.warn(`Module ${moduleName} not found in TRUTHTABLE`);
+    return false;
+  }
+
+  // Update the module's subsystem with the current tab's system
+  TRUTHTABLE[moduleName].Subsystem = JSON.parse(JSON.stringify(activeTab.SYSTEM));
+  
+  // Mark as saved
+  activeTab.hasUnsavedChanges = false;
+  
+  // Recalculate the logic table for the updated module
+  recalculateModuleLogic(moduleName);
+  
+  // Notify tab updates so UI reflects the saved state
+  notifyTabUpdate();
+  
+  console.log(`Module ${moduleName} has been updated`);
+  return true;
+}
+
+export function markEditTabAsModified() {
+  const activeTab = TABS.tabs[TABS.activeTabId];
+  if (activeTab && activeTab.isEditTab) {
+    activeTab.hasUnsavedChanges = true;
+    notifyTabUpdate();
+  }
+}
+
+function recalculateModuleLogic(moduleName) {
+  // This function would recalculate the logic table based on the updated subsystem
+  // For now, we'll keep the existing logic, but in a full implementation
+  // you would simulate all possible input combinations through the subsystem
+  console.log(`Logic recalculation for ${moduleName} would happen here`);
 }
 
 if (Object.keys(TABS.tabs).length === 0) {
@@ -385,6 +461,10 @@ export function addModuleInstance(name, x = 0, y = 0) {
   }
 
   console.log("Module added:", key, activeSystem);
+  
+  // Mark edit tab as modified if we're in an edit tab
+  markEditTabAsModified();
+  
   return key;
 }
 
@@ -395,6 +475,9 @@ export function updateModulePosition(key, x, y) {
       x,
       y
     };
+    
+    // Mark edit tab as modified if we're in an edit tab
+    markEditTabAsModified();
   }
 }
 
@@ -753,6 +836,9 @@ export function deleteModuleAndConnections(keyToDelete) {
   }
 
   delete activeSystem[keyToDelete];
+
+  // Mark edit tab as modified if we're in an edit tab
+  markEditTabAsModified();
 
   refreshCanvas();
 }

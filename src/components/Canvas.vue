@@ -6,7 +6,7 @@
         v-for="tab in tabs"
         :key="tab.id"
         class="tab"
-        :class="{ active: tab.isActive }"
+        :class="{ active: tab.isActive, 'edit-tab': tab.isEditTab }"
         @click="switchToTab(tab.id)"
         @dblclick="startRenaming(tab.id)"
       >
@@ -19,7 +19,15 @@
           class="tab-rename-input"
           ref="renameInput"
         />
-        <span v-else class="tab-name">{{ tab.name }}</span>
+        <span v-else class="tab-name">{{ tab.name }}<span v-if="tab.hasUnsavedChanges" class="unsaved-indicator">•</span></span>
+        <button
+          v-if="tab.isEditTab"
+          @click.stop="saveEdit"
+          class="tab-save"
+          title="Save changes"
+        >
+          💾
+        </button>
         <button
           v-if="tabs.length > 1"
           @click.stop="closeTab(tab.id)"
@@ -95,7 +103,9 @@ import {
   switchTab,
   deleteTab,
   renameTab,
-  registerTabUpdateCallback
+  registerTabUpdateCallback,
+  saveEditTab,
+  markEditTabAsModified
 } from "../sim.js";
 
 export default {
@@ -125,6 +135,13 @@ export default {
     });
 
     this.tabs = getAllTabs();
+    
+    // Add keyboard shortcut for saving edit tabs
+    window.addEventListener('keydown', this.handleKeydown);
+  },
+  
+  beforeUnmount() {
+    window.removeEventListener('keydown', this.handleKeydown);
   },
   methods: {
     createNewTab() {
@@ -164,6 +181,25 @@ export default {
     cancelRenaming() {
       this.renamingTab = null;
       this.newTabName = "";
+    },
+
+    saveEdit() {
+      const success = saveEditTab();
+      if (success) {
+        // You could show a success notification here
+        console.log('Module saved successfully');
+      }
+    },
+
+    handleKeydown(e) {
+      // Ctrl+S to save edit tabs
+      if (e.ctrlKey && e.key === 's') {
+        const currentTab = this.tabs.find(tab => tab.isActive);
+        if (currentTab && currentTab.isEditTab) {
+          e.preventDefault();
+          this.saveEdit();
+        }
+      }
     },
 
     handleDrop(e) {
@@ -253,6 +289,7 @@ export default {
       toGate.Inputs.push({ key: fromKey, port: fromPort, toPort: portIndex });
 
       this.selectedOutput = null;
+      markEditTabAsModified();
       this.$forceUpdate();
     },
 
@@ -357,6 +394,21 @@ export default {
   font-weight: 500;
 }
 
+.tab.edit-tab {
+  background: #3a3a3a;
+  color: #ffffff;
+  border-color: #555;
+}
+
+.tab.edit-tab:hover {
+  background: #4a4a4a;
+}
+
+.tab.edit-tab.active {
+  background: #2d2d2d;
+  border-bottom-color: #2d2d2d;
+}
+
 .tab-name {
   white-space: nowrap;
   overflow: hidden;
@@ -394,6 +446,33 @@ export default {
 .tab-close:hover {
   background: #ff6666;
   color: white;
+}
+
+.tab-save {
+  background: none;
+  border: none;
+  color: #4caf50;
+  font-size: 14px;
+  cursor: pointer;
+  padding: 0;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  transition: all 0.2s ease;
+}
+
+.tab-save:hover {
+  background: #4caf50;
+  color: white;
+}
+
+.unsaved-indicator {
+  color: #ff9800;
+  font-weight: bold;
+  margin-left: 4px;
 }
 
 .new-tab-button {
