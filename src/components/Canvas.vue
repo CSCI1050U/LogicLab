@@ -206,8 +206,9 @@ export default {
       const moduleName = e.dataTransfer.getData("moduleName");
       if (!moduleName) return;
       const rect = this.$refs.canvas.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
+      // Offset by half the module size (32px) to center the module on the cursor
+      const x = e.clientX - rect.left - 32;
+      const y = e.clientY - rect.top - 32;
       addModuleInstance(moduleName, x, y);
       this.$forceUpdate();
     },
@@ -571,7 +572,7 @@ export default {
 .trash-zone {
   position: absolute;
   bottom: 8px;
-  left: 94%;
+  left: 3%;
   transform: translateX(-50%);
   width: 80px;
   height: 80px;

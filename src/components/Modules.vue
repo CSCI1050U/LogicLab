@@ -122,11 +122,39 @@ export default {
     
     onDragStart(name, event) {
       event.dataTransfer.setData("moduleName", name);
-      const target = event.target.cloneNode(true);
-      target.style.position = "absolute";
-      document.body.appendChild(target);
-      event.dataTransfer.setDragImage(target, 40, 30);
-      setTimeout(() => document.body.removeChild(target), 0);
+      
+      // Create a clean drag image with just the SVG
+      const module = this.moduleSvgs[name];
+      if (module && module.Graphic) {
+        // Create a temporary container for the drag image
+        const dragImageContainer = document.createElement('div');
+        dragImageContainer.innerHTML = module.Graphic;
+        dragImageContainer.style.position = 'absolute';
+        dragImageContainer.style.top = '-1000px';
+        dragImageContainer.style.left = '-1000px';
+        dragImageContainer.style.width = '64px';
+        dragImageContainer.style.height = '64px';
+        dragImageContainer.style.background = 'transparent';
+        dragImageContainer.style.pointerEvents = 'none';
+        
+        // Style the SVG to match the module appearance
+        const svg = dragImageContainer.querySelector('svg');
+        if (svg) {
+          svg.style.width = '64px';
+          svg.style.height = '64px';
+          svg.style.display = 'block';
+        }
+        
+        document.body.appendChild(dragImageContainer);
+        event.dataTransfer.setDragImage(dragImageContainer, 32, 32);
+        
+        // Clean up after a short delay
+        setTimeout(() => {
+          if (document.body.contains(dragImageContainer)) {
+            document.body.removeChild(dragImageContainer);
+          }
+        }, 0);
+      }
     },
     
     refreshModules() {
