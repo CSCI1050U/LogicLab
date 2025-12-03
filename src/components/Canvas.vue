@@ -43,14 +43,15 @@
 
     <!-- Canvas Area -->
     <div class="canvas" ref="canvas" @dragover.prevent @drop="handleDrop">
+      
       <svg class="wires-layer" width="100%" height="100%">
         <line
           v-for="(line, i) in getAllConnections()"
           :key="i"
-          :x1="line.x1 + 5"
-          :y1="line.y1 + 5"
-          :x2="line.x2 + 5"
-          :y2="line.y2 + 5"
+          :x1="line.x1"
+          :y1="line.y1"
+          :x2="line.x2"
+          :y2="line.y2"
           :stroke="line.color"
           stroke-width="2"
         />
@@ -60,7 +61,7 @@
         v-for="(module, key) in SYSTEM"
         :key="key"
         class="module"
-        :style="{ left: module.Position.x + 'px', top: module.Position.y + 'px' }"
+        :style="getModuleStyle(module)"
         @pointerdown="startMove(key, $event)"
         @click="moduleSelected(key, $event)"
       >
@@ -105,7 +106,10 @@ import {
   renameTab,
   registerTabUpdateCallback,
   saveEditTab,
-  markEditTabAsModified
+  markEditTabAsModified,
+  CANVAS_VIEW,
+  worldToScreen,
+  screenToWorld
 } from "../sim.js";
 
 export default {
@@ -114,6 +118,7 @@ export default {
     return {
       SYSTEM,
       TRUTHTABLE,
+      CANVAS_VIEW,
       activeKey: null,
       offset: { x: 0, y: 0 },
       selectedOutput: null,
@@ -123,9 +128,23 @@ export default {
       newTabName: ""
     };
   },
+  computed: {
+    currentZoom() {
+      return this.CANVAS_VIEW.zoom;
+    },
+    canvasSize() {
+      return {
+        width: Math.max(window.innerWidth || 1200, 2000),
+        height: Math.max(window.innerHeight || 800, 2000)
+      };
+    },
+
+
+  },
   mounted() {
     registerCanvasRefresh(() => {
       this.SYSTEM = SYSTEM;
+      this.CANVAS_VIEW = CANVAS_VIEW;
       this.$forceUpdate();
     });
 
@@ -136,7 +155,6 @@ export default {
 
     this.tabs = getAllTabs();
     
-    // Add keyboard shortcut for saving edit tabs
     window.addEventListener('keydown', this.handleKeydown);
   },
   
@@ -186,7 +204,6 @@ export default {
     saveEdit() {
       const success = saveEditTab();
       if (success) {
-        // You could show a success notification here
         console.log('Module saved successfully');
       }
     },
@@ -206,10 +223,14 @@ export default {
       const moduleName = e.dataTransfer.getData("moduleName");
       if (!moduleName) return;
       const rect = this.$refs.canvas.getBoundingClientRect();
-      // Offset by half the module size (32px) to center the module on the cursor
-      const x = e.clientX - rect.left - 32;
-      const y = e.clientY - rect.top - 32;
-      addModuleInstance(moduleName, x, y);
+      
+      const screenX = e.clientX - rect.left - 32;
+      const screenY = e.clientY - rect.top - 32;
+      
+      const worldX = (screenX / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panX;
+      const worldY = (screenY / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panY;
+      
+      addModuleInstance(moduleName, worldX, worldY);
       this.$forceUpdate();
     },
 
@@ -218,8 +239,16 @@ export default {
       const rect = this.$refs.canvas.getBoundingClientRect();
       const module = this.SYSTEM[key];
       this.activeKey = key;
-      this.offset.x = e.clientX - rect.left - module.Position.x;
-      this.offset.y = e.clientY - rect.top - module.Position.y;
+      
+      const screenX = e.clientX - rect.left;
+      const screenY = e.clientY - rect.top;
+      
+      const worldX = (screenX / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panX;
+      const worldY = (screenY / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panY;
+      
+      this.offset.x = worldX - module.Position.x;
+      this.offset.y = worldY - module.Position.y;
+      
       window.addEventListener("pointermove", this.moveModule);
       window.addEventListener("pointerup", this.stopMove);
     },
@@ -227,8 +256,16 @@ export default {
     moveModule(e) {
       if (!this.activeKey) return;
       const rect = this.$refs.canvas.getBoundingClientRect();
-      const x = e.clientX - rect.left - this.offset.x;
-      const y = e.clientY - rect.top - this.offset.y;
+      
+      const screenX = e.clientX - rect.left;
+      const screenY = e.clientY - rect.top;
+      
+      const worldX = (screenX / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panX;
+      const worldY = (screenY / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panY;
+      
+      const x = worldX - this.offset.x;
+      const y = worldY - this.offset.y;
+      
       updateModulePosition(this.activeKey, x, y);
       this.checkIfOverTrash(x, y);
       this.$forceUpdate();
@@ -245,11 +282,16 @@ export default {
       this.$forceUpdate();
     },
 
-    checkIfOverTrash(x, y) {
+    checkIfOverTrash(worldX, worldY) {
       const trashRect = this.$refs.trashZone.getBoundingClientRect();
       const canvasRect = this.$refs.canvas.getBoundingClientRect();
-      const absX = canvasRect.left + x;
-      const absY = canvasRect.top + y;
+      
+      const screenX = (worldX + this.CANVAS_VIEW.panX) * this.CANVAS_VIEW.zoom;
+      const screenY = (worldY + this.CANVAS_VIEW.panY) * this.CANVAS_VIEW.zoom;
+      
+      const absX = canvasRect.left + screenX;
+      const absY = canvasRect.top + screenY;
+      
       this.isOverTrash =
         absX + 50 > trashRect.left &&
         absX + 50 < trashRect.right &&
@@ -294,6 +336,18 @@ export default {
       this.$forceUpdate();
     },
 
+    getModuleStyle(module) {
+      const screenX = (module.Position.x + this.CANVAS_VIEW.panX) * this.CANVAS_VIEW.zoom;
+      const screenY = (module.Position.y + this.CANVAS_VIEW.panY) * this.CANVAS_VIEW.zoom;
+      
+      return {
+        left: screenX + 'px',
+        top: screenY + 'px',
+        transform: `scale(${this.CANVAS_VIEW.zoom})`,
+        transformOrigin: '0 0'
+      };
+    },
+
     getInputPorts(module) {
       return this.TRUTHTABLE[module.Truth]?.INPUT_PORTS || [];
     },
@@ -318,10 +372,15 @@ export default {
           const inPort = this.getInputPorts(target)[inPortIndex];
           if (!outPort || !inPort) continue;
 
-          const x1 = gate.Position.x + outPort.x;
-          const y1 = gate.Position.y + outPort.y;
-          const x2 = target.Position.x + inPort.x;
-          const y2 = target.Position.y + inPort.y;
+          const gateScreenX = (gate.Position.x + this.CANVAS_VIEW.panX) * this.CANVAS_VIEW.zoom;
+          const gateScreenY = (gate.Position.y + this.CANVAS_VIEW.panY) * this.CANVAS_VIEW.zoom;
+          const targetScreenX = (target.Position.x + this.CANVAS_VIEW.panX) * this.CANVAS_VIEW.zoom;
+          const targetScreenY = (target.Position.y + this.CANVAS_VIEW.panY) * this.CANVAS_VIEW.zoom;
+          
+          const x1 = gateScreenX + (outPort.x + 5) * this.CANVAS_VIEW.zoom;
+          const y1 = gateScreenY + (outPort.y + 5) * this.CANVAS_VIEW.zoom;
+          const x2 = targetScreenX + (inPort.x + 5) * this.CANVAS_VIEW.zoom;
+          const y2 = targetScreenY + (inPort.y + 5) * this.CANVAS_VIEW.zoom;
           const color = gate.State === 1 ? "#4caf50" : "#777";
           lines.push({ x1, y1, x2, y2, color });
         }
@@ -515,11 +574,21 @@ export default {
   border-radius: 0;
   overflow: hidden;
   background-color: #fdfdfd;
-  background-image:
+  background-image: 
     linear-gradient(to right, #e0e0e0 1px, transparent 1px),
     linear-gradient(to bottom, #e0e0e0 1px, transparent 1px);
   background-size: 25px 25px;
 }
+
+.wires-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+
 
 .wires-layer {
   position: absolute;
@@ -536,7 +605,7 @@ export default {
   cursor: move;
   user-select: none;
   transition: transform 0.1s ease, box-shadow 0.2s ease;
-  z-index: 5;
+  z-index: 10;
 }
 
 .module-body {

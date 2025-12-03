@@ -236,6 +236,30 @@ let moduleUpdateCallbacks = [];
 let tabUpdateCallbacks = [];
 let canvasRefreshFn = null;
 
+// Zoom and Pan system
+export let CANVAS_VIEW = {
+  zoom: 1.0,
+  panX: 0,
+  panY: 0,
+  zoomLevels: [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0],
+  currentZoomIndex: 3 // Default to 1.0x zoom
+};
+
+// Coordinate transformation functions
+export function worldToScreen(worldX, worldY) {
+  return {
+    x: (worldX + CANVAS_VIEW.panX) * CANVAS_VIEW.zoom,
+    y: (worldY + CANVAS_VIEW.panY) * CANVAS_VIEW.zoom
+  };
+}
+
+export function screenToWorld(screenX, screenY) {
+  return {
+    x: screenX / CANVAS_VIEW.zoom - CANVAS_VIEW.panX,
+    y: screenY / CANVAS_VIEW.zoom - CANVAS_VIEW.panY
+  };
+}
+
 export function getActiveSystem() {
   if (!TABS.activeTabId || !TABS.tabs[TABS.activeTabId]) return {};
   return TABS.tabs[TABS.activeTabId].SYSTEM;
@@ -337,7 +361,6 @@ export function createEditTab(moduleName) {
     hasUnsavedChanges: false
   };
   
-  // Switch to the edit tab
   TABS.activeTabId = tabId;
   
   refreshCanvas();
@@ -487,6 +510,110 @@ export function updateModulePosition(key, x, y) {
     // Mark edit tab as modified if we're in an edit tab
     markEditTabAsModified();
   }
+}
+
+// Helper function to adjust pan when zooming to keep center point stable
+function adjustPanForZoomChange(oldZoom, newZoom) {
+  // Get viewport dimensions, accounting for typical sidebar (~300px) and control panel (~100px)
+  const viewportWidth = window.innerWidth - 300; // Account for sidebar
+  const viewportHeight = window.innerHeight - 100; // Account for control panel
+  
+  // Use reasonable defaults if window dimensions are not available
+  const canvasWidth = Math.max(viewportWidth || 600, 400);
+  const canvasHeight = Math.max(viewportHeight || 500, 300);
+  
+  // Calculate the center point of the canvas viewport
+  const centerScreenX = canvasWidth / 2;
+  const centerScreenY = canvasHeight / 2;
+  
+  // Calculate what world point is currently at the center of the screen
+  const worldCenterX = (centerScreenX / oldZoom) - CANVAS_VIEW.panX;
+  const worldCenterY = (centerScreenY / oldZoom) - CANVAS_VIEW.panY;
+  
+  // Calculate new pan to keep the same world point at center after zoom
+  CANVAS_VIEW.panX = (centerScreenX / newZoom) - worldCenterX;
+  CANVAS_VIEW.panY = (centerScreenY / newZoom) - worldCenterY;
+}
+
+// Zoom control functions
+export function zoomIn() {
+  if (CANVAS_VIEW.currentZoomIndex < CANVAS_VIEW.zoomLevels.length - 1) {
+    const oldZoom = CANVAS_VIEW.zoom;
+    CANVAS_VIEW.currentZoomIndex++;
+    const newZoom = CANVAS_VIEW.zoomLevels[CANVAS_VIEW.currentZoomIndex];
+    
+    // Adjust pan to keep center point stable
+    adjustPanForZoomChange(oldZoom, newZoom);
+    
+    CANVAS_VIEW.zoom = newZoom;
+    refreshCanvas();
+    return true;
+  }
+  return false;
+}
+
+export function zoomOut() {
+  if (CANVAS_VIEW.currentZoomIndex > 0) {
+    const oldZoom = CANVAS_VIEW.zoom;
+    CANVAS_VIEW.currentZoomIndex--;
+    const newZoom = CANVAS_VIEW.zoomLevels[CANVAS_VIEW.currentZoomIndex];
+    
+    // Adjust pan to keep center point stable
+    adjustPanForZoomChange(oldZoom, newZoom);
+    
+    CANVAS_VIEW.zoom = newZoom;
+    refreshCanvas();
+    return true;
+  }
+  return false;
+}
+
+export function setZoom(zoomLevel) {
+  const index = CANVAS_VIEW.zoomLevels.indexOf(zoomLevel);
+  if (index !== -1) {
+    CANVAS_VIEW.currentZoomIndex = index;
+    CANVAS_VIEW.zoom = zoomLevel;
+    refreshCanvas();
+    return true;
+  }
+  return false;
+}
+
+export function getZoomLevel() {
+  return CANVAS_VIEW.zoom;
+}
+
+export function getZoomPercentage() {
+  return Math.round(CANVAS_VIEW.zoom * 100);
+}
+
+export function canZoomIn() {
+  return CANVAS_VIEW.currentZoomIndex < CANVAS_VIEW.zoomLevels.length - 1;
+}
+
+export function canZoomOut() {
+  return CANVAS_VIEW.currentZoomIndex > 0;
+}
+
+// Pan functions
+export function setPan(x, y) {
+  CANVAS_VIEW.panX = x;
+  CANVAS_VIEW.panY = y;
+  refreshCanvas();
+}
+
+export function addToPan(deltaX, deltaY) {
+  CANVAS_VIEW.panX += deltaX;
+  CANVAS_VIEW.panY += deltaY;
+  refreshCanvas();
+}
+
+export function resetView() {
+  CANVAS_VIEW.zoom = 1.0;
+  CANVAS_VIEW.currentZoomIndex = 3;
+  CANVAS_VIEW.panX = 0;
+  CANVAS_VIEW.panY = 0;
+  refreshCanvas();
 }
 
 export function exportData() {
