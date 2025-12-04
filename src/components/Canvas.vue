@@ -209,7 +209,6 @@ export default {
     },
 
     handleKeydown(e) {
-      // Ctrl+S to save edit tabs
       if (e.ctrlKey && e.key === 's') {
         const currentTab = this.tabs.find(tab => tab.isActive);
         if (currentTab && currentTab.isEditTab) {
@@ -403,6 +402,16 @@ export default {
         svg = `
           <svg viewBox="0 -8 100 60" xmlns="http://www.w3.org/2000/svg">
              <path d="M78 10 H38 L18 30 L38 50 H78 Z" fill="${fillColor}" stroke="#5c5c5c" stroke-width="2"/>
+          </svg>
+        `;
+      }
+      if (module.Truth === "CLOCK") {
+        const fillColor = module.State === 1 ? "#4caf50" : "#e6e6e6";
+        const strokeColor = "#777777";
+        svg = `
+          <svg viewBox="0 -8 100 60" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="50" cy="25" r="22" fill="${fillColor}" stroke="${strokeColor}" stroke-width="2"/>
+            <path d="M32 25 Q38 15, 44 25 T56 25 T68 25" stroke="${strokeColor}" stroke-width="2" fill="none"/>
           </svg>
         `;
       }

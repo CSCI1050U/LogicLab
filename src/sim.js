@@ -222,6 +222,24 @@ export let TRUTHTABLE = {
       y: 33
     }],
     "Categories": ["Basic Gates"]
+  },
+  "CLOCK": {
+    "Logic": {
+      "0": 0,
+      "1": 1
+    },
+    "Graphic": `
+      <svg viewBox="0 -8 100 60" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="50" cy="25" r="22" fill="#e3e3e3ff" stroke="#777777" stroke-width="2"/>
+        <path d="M32 25 Q38 15, 44 25 T56 25 T68 25" stroke="#777777" stroke-width="2" fill="none"/>
+      </svg>
+    `,
+    "INPUT_PORTS": [],
+    "OUTPUT_PORTS": [{
+      x: 70,
+      y: 25
+    }],
+    "Categories": ["Advanced Components"]
   }
 };
 
@@ -241,7 +259,7 @@ export let CANVAS_VIEW = {
   zoom: 1.0,
   panX: 0,
   panY: 0,
-  zoomLevels: [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0],
+  zoomLevels: [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0],
   currentZoomIndex: 3 // Default to 1.0x zoom
 };
 
@@ -430,16 +448,13 @@ export function saveEditTab() {
     return false;
   }
 
-  // Update the module's subsystem with the current tab's system
+  
   TRUTHTABLE[moduleName].Subsystem = JSON.parse(JSON.stringify(activeTab.SYSTEM));
   
-  // Mark as saved
   activeTab.hasUnsavedChanges = false;
   
-  // Recalculate the logic table for the updated module
   recalculateModuleLogic(moduleName);
   
-  // Notify tab updates so UI reflects the saved state
   notifyTabUpdate();
   
   console.log(`Module ${moduleName} has been updated`);
@@ -455,9 +470,6 @@ export function markEditTabAsModified() {
 }
 
 function recalculateModuleLogic(moduleName) {
-  // This function would recalculate the logic table based on the updated subsystem
-  // For now, we'll keep the existing logic, but in a full implementation
-  // you would simulate all possible input combinations through the subsystem
   console.log(`Logic recalculation for ${moduleName} would happen here`);
 }
 
@@ -465,7 +477,6 @@ if (Object.keys(TABS.tabs).length === 0) {
   createTab();
 }
 
-// Adds new module instances to the SYSTEM
 // Function generated with help from GPT-5
 export function addModuleInstance(name, x = 0, y = 0) {
   const activeSystem = getActiveSystem();
@@ -486,14 +497,13 @@ export function addModuleInstance(name, x = 0, y = 0) {
     }
   };
 
-  if (name == "IN") {
+  if (name == "IN" || name == "CLOCK") {
     activeNodes.push(key);
     console.log("Current nodes updated:", activeNodes);
   }
 
   console.log("Module added:", key, activeSystem);
   
-  // Mark edit tab as modified if we're in an edit tab
   markEditTabAsModified();
   
   return key;
@@ -507,42 +517,35 @@ export function updateModulePosition(key, x, y) {
       y
     };
     
-    // Mark edit tab as modified if we're in an edit tab
     markEditTabAsModified();
   }
 }
 
-// Helper function to adjust pan when zooming to keep center point stable
+
 function adjustPanForZoomChange(oldZoom, newZoom) {
-  // Get viewport dimensions, accounting for typical sidebar (~300px) and control panel (~100px)
-  const viewportWidth = window.innerWidth - 300; // Account for sidebar
-  const viewportHeight = window.innerHeight - 100; // Account for control panel
+  const viewportWidth = window.innerWidth - 300; 
+  const viewportHeight = window.innerHeight - 100;
   
-  // Use reasonable defaults if window dimensions are not available
   const canvasWidth = Math.max(viewportWidth || 600, 400);
   const canvasHeight = Math.max(viewportHeight || 500, 300);
   
-  // Calculate the center point of the canvas viewport
   const centerScreenX = canvasWidth / 2;
   const centerScreenY = canvasHeight / 2;
   
-  // Calculate what world point is currently at the center of the screen
   const worldCenterX = (centerScreenX / oldZoom) - CANVAS_VIEW.panX;
   const worldCenterY = (centerScreenY / oldZoom) - CANVAS_VIEW.panY;
   
-  // Calculate new pan to keep the same world point at center after zoom
   CANVAS_VIEW.panX = (centerScreenX / newZoom) - worldCenterX;
   CANVAS_VIEW.panY = (centerScreenY / newZoom) - worldCenterY;
 }
 
-// Zoom control functions
+// Function generated with help from GPT-5
 export function zoomIn() {
   if (CANVAS_VIEW.currentZoomIndex < CANVAS_VIEW.zoomLevels.length - 1) {
     const oldZoom = CANVAS_VIEW.zoom;
     CANVAS_VIEW.currentZoomIndex++;
     const newZoom = CANVAS_VIEW.zoomLevels[CANVAS_VIEW.currentZoomIndex];
     
-    // Adjust pan to keep center point stable
     adjustPanForZoomChange(oldZoom, newZoom);
     
     CANVAS_VIEW.zoom = newZoom;
@@ -558,7 +561,6 @@ export function zoomOut() {
     CANVAS_VIEW.currentZoomIndex--;
     const newZoom = CANVAS_VIEW.zoomLevels[CANVAS_VIEW.currentZoomIndex];
     
-    // Adjust pan to keep center point stable
     adjustPanForZoomChange(oldZoom, newZoom);
     
     CANVAS_VIEW.zoom = newZoom;
@@ -595,7 +597,6 @@ export function canZoomOut() {
   return CANVAS_VIEW.currentZoomIndex > 0;
 }
 
-// Pan functions
 export function setPan(x, y) {
   CANVAS_VIEW.panX = x;
   CANVAS_VIEW.panY = y;
@@ -641,10 +642,8 @@ export function importData(file) {
     const data = JSON.parse(contents);
     
     if (data.tabs) {
-      // New format with tabs
       Object.assign(TABS, data.tabs);
     } else if (data.system) {
-      // Legacy format - import into active tab
       const activeSystem = getActiveSystem();
       Object.assign(activeSystem, data.system);
     }
@@ -808,7 +807,14 @@ export function simulate() {
   const activeSystem = getActiveSystem();
   const activeNodes = getActiveCurrentNodes();
   
+  for (const node in activeSystem) {
+    if (activeSystem[node]["Truth"] === "CLOCK") {
+      activeSystem[node]["State"] = activeSystem[node]["State"] === 1 ? 0 : 1;
+    }
+  }
+  
   let temp_nodes = [];
+  
   for (const node of activeNodes) {
     if (node != undefined && activeSystem[node]) {
       resolve_node(node);
@@ -825,7 +831,14 @@ export function simulate() {
     }
   }
   
-  // Clear and update current nodes
+  for (const node in activeSystem) {
+    if (activeSystem[node]["Truth"] === "CLOCK") {
+      if (!temp_nodes.includes(node)) {
+        temp_nodes.push(node);
+      }
+    }
+  }
+  
   activeNodes.length = 0;
   activeNodes.push(...temp_nodes);
 }
@@ -896,7 +909,6 @@ export function createModule(moduleName) {
   </svg>
   `;
 
-  // Create new module definition
   const newModuleDefinition = {
     "Logic": logic,
     "Subsystem": subsystemStructure,
@@ -908,12 +920,11 @@ export function createModule(moduleName) {
     "Categories": ["Custom Modules"]
   };
 
-  // Recreate TRUTHTABLE to ensure new module is at the end
   const newTruthTable = {};
   
   // Copy existing modules first
   Object.keys(TRUTHTABLE).forEach(key => {
-    if (key !== moduleName) { // Avoid duplicates if module name already exists
+    if (key !== moduleName) { 
       newTruthTable[key] = TRUTHTABLE[key];
     }
   });
@@ -973,7 +984,6 @@ export function deleteModuleAndConnections(keyToDelete) {
 
   delete activeSystem[keyToDelete];
 
-  // Mark edit tab as modified if we're in an edit tab
   markEditTabAsModified();
 
   refreshCanvas();
@@ -984,13 +994,10 @@ let simulationRunning = false;
 let simulationTimeout = null;
 let currentSimulationSpeed = 2;
 
-// Base speed in milliseconds (1x = 200ms)
 const BASE_SPEED = 200;
 
-// Speed multipliers: 0.25x, 0.5x, 1x, 2x, 4x
 const SPEED_MULTIPLIERS = [0.25, 0.5, 1, 2, 4];
 
-// Calculate speeds (in milliseconds) - higher multiplier = shorter delay
 const SIM_SPEEDS = SPEED_MULTIPLIERS.map(multiplier => BASE_SPEED / multiplier);
 
 export function startSimulationLoop() {

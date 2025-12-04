@@ -35,11 +35,13 @@
             v-for="([name, object]) in visibleModules"
             :key="name"
             class="module-item"
-            v-html="object.Graphic"
             draggable="true"
             @dragstart="onDragStart(name, $event)"
             :title="name"
-          ></div>
+          >
+            <div class="module-graphic" v-html="object.Graphic"></div>
+            <div class="module-name">{{ name }}</div>
+          </div>
         </div>
         
         <!-- Right Arrow -->
@@ -71,7 +73,6 @@ export default {
   },
   computed: {
     availableCategories() {
-      // Always show all predefined categories, even if empty
       return ["All", "Basic Gates", "Custom Modules", "Advanced Components"];
     },
     
@@ -94,10 +95,7 @@ export default {
     },
     
     maxVisibleModules() {
-      // Responsive number of visible modules
-      if (window.innerWidth <= 768) return 5;
-      if (window.innerWidth <= 900) return 6;
-      return 8; // Desktop
+      return 7;
     },
     
     canScrollLeft() {
@@ -123,10 +121,8 @@ export default {
     onDragStart(name, event) {
       event.dataTransfer.setData("moduleName", name);
       
-      // Create a clean drag image with just the SVG
       const module = this.moduleSvgs[name];
       if (module && module.Graphic) {
-        // Create a temporary container for the drag image
         const dragImageContainer = document.createElement('div');
         dragImageContainer.innerHTML = module.Graphic;
         dragImageContainer.style.position = 'absolute';
@@ -137,7 +133,6 @@ export default {
         dragImageContainer.style.background = 'transparent';
         dragImageContainer.style.pointerEvents = 'none';
         
-        // Style the SVG to match the module appearance
         const svg = dragImageContainer.querySelector('svg');
         if (svg) {
           svg.style.width = '64px';
@@ -148,7 +143,6 @@ export default {
         document.body.appendChild(dragImageContainer);
         event.dataTransfer.setDragImage(dragImageContainer, 32, 32);
         
-        // Clean up after a short delay
         setTimeout(() => {
           if (document.body.contains(dragImageContainer)) {
             document.body.removeChild(dragImageContainer);
@@ -159,7 +153,7 @@ export default {
     
     refreshModules() {
       this.moduleSvgs = { ...TRUTHTABLE };
-      this.scrollOffset = 0; // Reset scroll when modules update
+      this.scrollOffset = 0;
     },
     
     scrollLeft() {
@@ -178,7 +172,7 @@ export default {
   
   watch: {
     selectedCategory() {
-      this.scrollOffset = 0; // Reset scroll when changing categories
+      this.scrollOffset = 0;
     }
   }
 };
@@ -240,7 +234,7 @@ export default {
   border-radius: 12px 12px 12px 12px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
   animation: slideUp 0.3s ease-out;
-  width: min(760px, 90vw);
+  width: min(700px, 90vw);
 }
 
 
@@ -308,7 +302,7 @@ export default {
 
 .modules-content {
   padding: 12px 8px;
-  height: 80px;
+  height: 100px;
   display: flex;
   align-items: center;
   position: relative;
@@ -319,13 +313,15 @@ export default {
 .modules-grid {
   display: flex;
   flex-wrap: nowrap;
-  gap: 12px;
+  gap: 10px;
   align-items: center;
   height: 100%;
   flex: 1;
-  justify-content: center;
+  justify-content: flex-start;
   padding: 0 40px;
-  transition: transform 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
+  transition: transform 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  min-width: 0;
+  will-change: transform;
 }
 
 
@@ -333,11 +329,13 @@ export default {
   background: rgba(255, 255, 255, 0.9);
   border: 2px solid rgba(226, 232, 240, 0.8);
   border-radius: 10px;
-  width: 64px;
-  height: 64px;
+  width: 70px;
+  height: 80px;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
+  padding: 4px;
   transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
   cursor: grab;
   user-select: none;
@@ -346,13 +344,36 @@ export default {
   position: relative;
 }
 
-.module-item svg {
-  width: 80%;
-  height: 80%;
+.module-graphic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  width: 100%;
+}
+
+.module-graphic svg {
+  width: 90%;
+  height: 90%;
   pointer-events: none;
   display: block;
   position: relative;
   z-index: 1;
+}
+
+.module-name {
+  font-size: 10px;
+  font-weight: 500;
+  color: #374151;
+  text-align: center;
+  line-height: 1.1;
+  margin-top: 2px;
+  word-wrap: break-word;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  width: 100%;
+  max-width: 62px;
 }
 
 .module-item:hover {
@@ -419,8 +440,17 @@ export default {
 
 @media (max-width: 900px) {
   .modules-panel {
-    width: 100vw;
-    max-width: 90vw;
+    width: min(650px, 95vw);
+  }
+  
+  .module-item {
+    width: 65px;
+    height: 75px;
+  }
+  
+  .modules-grid {
+    gap: 8px;
+    padding: 0 35px;
   }
 }
 
@@ -434,26 +464,41 @@ export default {
   
   .modules-panel {
     width: calc(100vw - 32px);
+    min-width: 0;
   }
   
   .modules-grid {
-    gap: 10px;
+    gap: 6px;
+    padding: 0 30px;
   }
   
   .module-item {
-    width: 56px;
-    height: 56px;
+    width: 55px;
+    height: 65px;
+  }
+  
+  .module-name {
+    font-size: 9px;
+    max-width: 51px;
   }
   
   .modules-content {
     padding: 8px 4px;
-    height: 72px;
+    height: 85px;
   }
   
   .scroll-arrow {
-    width: 28px;
-    height: 28px;
+    width: 26px;
+    height: 26px;
     font-size: 14px;
+  }
+  
+  .scroll-arrow-left {
+    left: 4px;
+  }
+  
+  .scroll-arrow-right {
+    right: 4px;
   }
   
   .toggle-tab {
