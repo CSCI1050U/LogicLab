@@ -42,7 +42,12 @@
     </div>
 
     <!-- Canvas Area -->
-    <div class="canvas" ref="canvas" @dragover.prevent @drop="handleDrop">
+    <div class="canvas" ref="canvas" @dragover.prevent @drop="handleDrop" 
+         :style="{
+           '--grid-size': gridSize + 'px',
+           '--grid-offset-x': gridOffsetX + 'px', 
+           '--grid-offset-y': gridOffsetY + 'px'
+         }">
       
       <svg class="wires-layer" width="100%" height="100%">
         <line
@@ -119,6 +124,9 @@ export default {
       SYSTEM,
       TRUTHTABLE,
       CANVAS_VIEW,
+      zoom: CANVAS_VIEW.zoom,
+      panX: CANVAS_VIEW.panX,
+      panY: CANVAS_VIEW.panY,
       activeKey: null,
       offset: { x: 0, y: 0 },
       selectedOutput: null,
@@ -130,7 +138,7 @@ export default {
   },
   computed: {
     currentZoom() {
-      return this.CANVAS_VIEW.zoom;
+      return this.zoom;
     },
     canvasSize() {
       return {
@@ -138,13 +146,24 @@ export default {
         height: Math.max(window.innerHeight || 800, 2000)
       };
     },
-
+    gridSize() {
+      return 25 * this.zoom;
+    },
+    gridOffsetX() {
+      return (this.panX * this.zoom) % this.gridSize;
+    },
+    gridOffsetY() {
+      return (this.panY * this.zoom) % this.gridSize;
+    },
 
   },
   mounted() {
+    this.updateCanvasView();
+    
     registerCanvasRefresh(() => {
       this.SYSTEM = SYSTEM;
       this.CANVAS_VIEW = CANVAS_VIEW;
+      this.updateCanvasView();
       this.$forceUpdate();
     });
 
@@ -162,6 +181,12 @@ export default {
     window.removeEventListener('keydown', this.handleKeydown);
   },
   methods: {
+    updateCanvasView() {
+      this.zoom = CANVAS_VIEW.zoom;
+      this.panX = CANVAS_VIEW.panX;
+      this.panY = CANVAS_VIEW.panY;
+    },
+    
     createNewTab() {
       createTab();
     },
@@ -587,7 +612,8 @@ export default {
   background-image: 
     linear-gradient(to right, #e0e0e0 1px, transparent 1px),
     linear-gradient(to bottom, #e0e0e0 1px, transparent 1px);
-  background-size: 25px 25px;
+  background-size: var(--grid-size, 25px) var(--grid-size, 25px);
+  background-position: var(--grid-offset-x, 0px) var(--grid-offset-y, 0px);
 }
 
 .wires-layer {
