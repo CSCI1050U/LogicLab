@@ -421,6 +421,7 @@ export default {
 };
 </script>
 
+<!-- Github Copilot used to help create some css -->
 <style scoped>
 .canvas-container {
   width: 100%;

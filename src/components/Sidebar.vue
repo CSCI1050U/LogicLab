@@ -58,7 +58,8 @@ import {
   createModule, 
   refreshCanvas, 
   updateCurrentNodes,
-  createEditTab
+  createEditTab,
+  setSelectedModule
 } from '../sim.js';
 
 export default {
@@ -78,6 +79,10 @@ export default {
     }
   },
 
+  mounted() {
+    // No need for complex callback system
+  },
+
   methods: {
     toggleCollapse() {
       this.isCollapsed = !this.isCollapsed;
@@ -87,7 +92,20 @@ export default {
       const module = SYSTEM[key];
       this.selectedModule = module ? module : null;
       this.selectedKey = key;
+      
+      // Register this module for updates during simulation
+      setSelectedModule(key, () => {
+        this.updateSelectedModuleInfo();
+      });
+      
       this.$forceUpdate();
+    },
+
+    updateSelectedModuleInfo() {
+      if (this.selectedKey && SYSTEM[this.selectedKey]) {
+        this.selectedModule = SYSTEM[this.selectedKey];
+        this.$forceUpdate();
+      }
     },
 
     toggleInputState() {

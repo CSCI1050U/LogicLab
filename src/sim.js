@@ -254,16 +254,17 @@ let moduleUpdateCallbacks = [];
 let tabUpdateCallbacks = [];
 let canvasRefreshFn = null;
 
-// Zoom and Pan system
+let selectedModuleKey = null;
+let sidebarUpdateFn = null;
+
 export let CANVAS_VIEW = {
   zoom: 1.0,
   panX: 0,
   panY: 0,
   zoomLevels: [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0],
-  currentZoomIndex: 3 // Default to 1.0x zoom
+  currentZoomIndex: 3 
 };
 
-// Coordinate transformation functions
 export function worldToScreen(worldX, worldY) {
   return {
     x: (worldX + CANVAS_VIEW.panX) * CANVAS_VIEW.zoom,
@@ -867,6 +868,17 @@ function notifyTabUpdate() {
   tabUpdateCallbacks.forEach(fn => fn());
 }
 
+export function setSelectedModule(key, updateFn) {
+  selectedModuleKey = key;
+  sidebarUpdateFn = updateFn;
+}
+
+function updateSelectedModuleInfo() {
+  if (selectedModuleKey && sidebarUpdateFn) {
+    sidebarUpdateFn();
+  }
+}
+
 export function createModule(moduleName) {
   if (!moduleName || moduleName.trim() === '') return null;
 
@@ -1014,6 +1026,7 @@ export function stopSimulationLoop() {
 export function stepSimulation() {
   try {
     simulate();
+    updateSelectedModuleInfo();
   } catch (err) {
     console.error("Simulation step failed:", err);
   }
@@ -1037,6 +1050,7 @@ function simulationLoop() {
   try {
     simulate();
     refreshCanvas();
+    updateSelectedModuleInfo();
   } catch (err) {
     console.error("Simulation step failed:", err);
   }
