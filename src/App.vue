@@ -3,13 +3,31 @@ import Canvas from './components/Canvas.vue';
 import Modules from './components/Modules.vue';
 import Sidebar from './components/Sidebar.vue';
 import Control from './components/Control.vue';
+import Create from './components/Create.vue';
+import { createModule, refreshCanvas } from './sim.js';
 import './style.css';
 
 export default {
-  components: { Canvas, Modules, Sidebar, Control },
+  components: { Canvas, Modules, Sidebar, Control, Create },
+  data() {
+    return {
+      showCreateComponent: false
+    };
+  },
   methods: {
     displayModuleDetails(key) {
       this.$refs.sidebar.displayModuleDetails(key);
+    },
+    showCreateModal() {
+      this.showCreateComponent = true;
+    },
+    handleCreateCancel() {
+      this.showCreateComponent = false;
+    },
+    handleCreateModule(moduleData) {
+      this.showCreateComponent = false;
+      createModule(moduleData.name, moduleData.color);
+      refreshCanvas();
     },
   },
 };
@@ -21,8 +39,15 @@ export default {
       <Canvas @moduleSelected="displayModuleDetails" />
       <Control />
       <Modules />
-      <Sidebar ref="sidebar" />
+      <Sidebar ref="sidebar" @showCreateModal="showCreateModal" />
     </div>
+    
+    <!-- Create Module Modal -->
+    <Create 
+      :isVisible="showCreateComponent"
+      @cancel="handleCreateCancel"
+      @create="handleCreateModule"
+    />
   </div>
 </template>
 

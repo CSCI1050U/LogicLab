@@ -16,7 +16,7 @@
           @change="handleFileSelect"
         />
         <button @click="triggerFileInput">Import File</button>
-        <button @click="promptCreateModule">Create Module</button>
+        <button @click="showCreateModal">Create Module</button>
       </div>
 
       <div v-if="selectedModule" class="module-details">
@@ -133,12 +133,8 @@ export default {
 
 
 
-    promptCreateModule() {
-      const moduleName = prompt("Enter module name:", "Module");
-      if (moduleName && moduleName.trim() !== "") {
-        createModule(moduleName.trim());
-        refreshCanvas();
-      }
+    showCreateModal() {
+      this.$emit('showCreateModal');
     },
 
     editModule() {

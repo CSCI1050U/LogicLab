@@ -658,7 +658,6 @@ function tuple(arr) {
   return arr.join(",");
 }
 
-// function generated with help from Gemini 3
 function resolve_local_node(node, localSystem) {
   const inputs = [];
 
@@ -684,7 +683,6 @@ function resolve_local_node(node, localSystem) {
   }
 }
 
-// function resolves module subsystem
 function resolve_subsystem(nodeKey, subsystemDef, inputNodesList, outputNodesList, existingState) {
   const activeSystem = getActiveSystem();
   
@@ -879,7 +877,7 @@ function updateSelectedModuleInfo() {
   }
 }
 
-export function createModule(moduleName) {
+export function createModule(moduleName, moduleColor = '#455a64') {
   if (!moduleName || moduleName.trim() === '') return null;
 
   const activeSystem = getActiveSystem();
@@ -905,19 +903,65 @@ export function createModule(moduleName) {
   
   const logic = {}; 
   
+  const baseHeight = 30;
+  const portSpacing = 8;
+  const maxPorts = Math.max(numInputs, numOutputs);
+  const moduleHeight = baseHeight + (maxPorts > 1 ? (maxPorts - 1) * portSpacing : 0);
+  
+  const startY = 10;
+  const endY = startY + moduleHeight;
+  const centerY = startY + (moduleHeight / 2);
+
+  const leftSideHeight = 30 + (numInputs * portSpacing);
+  const rightSideHeight = 30 + (numOutputs * portSpacing);
+  
+  const leftTopY = centerY - (leftSideHeight / 2);
+  const leftBottomY = centerY + (leftSideHeight / 2);
+  const rightTopY = centerY - (rightSideHeight / 2);
+  const rightBottomY = centerY + (rightSideHeight / 2);
+  
+  const moduleWidth = 50;
+  const leftX = 10;
+  const rightX = leftX + moduleWidth;
+  
   const inputPorts = [];
   const outputPorts = [];
 
-  if (numInputs === 1) inputPorts.push({ x: 11, y: 33 });
-  else for(let i=0; i<numInputs; i++) inputPorts.push({ x: 11, y: 20 + (i * 26) }); // Spread out
+  for(let i = 0; i < numInputs; i++) {
+    const portY = leftTopY + (leftSideHeight / (numInputs + 1)) * (i + 1);
+    inputPorts.push({ x: 4, y: portY -2 });
+  }
 
-  if (numOutputs === 1) outputPorts.push({ x: 70, y: 33 });
-  else for(let i=0; i<numOutputs; i++) outputPorts.push({ x: 70, y: 20 + (i * 26) });
+  for(let i = 0; i < numOutputs; i++) {
+    const portY = rightTopY + (rightSideHeight / (numOutputs + 1)) * (i + 1);
+    outputPorts.push({ x: 56, y: portY -2 });
+  }
 
+  function lightenColor(color, amount = 0.6) {
+    const hex = color.replace('#', '');
+    const r = parseInt(hex.substring(0, 2), 16);
+    const g = parseInt(hex.substring(2, 4), 16);
+    const b = parseInt(hex.substring(4, 6), 16);
+    
+    const newR = Math.round(r + (255 - r) * amount);
+    const newG = Math.round(g + (255 - g) * amount);
+    const newB = Math.round(b + (255 - b) * amount);
+    
+    return `#${newR.toString(16).padStart(2, '0')}${newG.toString(16).padStart(2, '0')}${newB.toString(16).padStart(2, '0')}`;
+  }
+
+  const fillColor = lightenColor(moduleColor, 0.7);
+  
+  let shapePath = `M${leftX},${leftTopY} L${rightX},${rightTopY} L${rightX},${rightBottomY} L${leftX},${leftBottomY} Z`;
+
+  const maxHeight = Math.max(leftSideHeight, rightSideHeight);
+  const svgTopY = centerY - (maxHeight / 2) - 8;
+  const svgHeight = maxHeight + 16;
+  
   const graphic = `
-  <svg viewBox="0 -8 100 60" xmlns="http://www.w3.org/2000/svg">
-    <rect x="20" y="10" width="50" height="40" fill="#e3e3e3ff" stroke="#455a64" stroke-width="2" rx="3"/>
-    <text x="45" y="33" text-anchor="middle" font-size="9" fill="#263238" font-family="Arial, sans-serif">${moduleName}</text>
+  <svg viewBox="0 ${svgTopY} 100 ${svgHeight}" xmlns="http://www.w3.org/2000/svg">
+    <path d="${shapePath}" fill="${fillColor}" stroke="${moduleColor}" stroke-width="2"/>
+    <text x="40" y="${centerY + 3}" text-anchor="middle" font-size="9" fill="#263238" font-family="Arial, sans-serif" font-weight="500">${moduleName}</text>
   </svg>
   `;
 
