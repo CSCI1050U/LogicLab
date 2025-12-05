@@ -154,8 +154,7 @@ export default {
     },
     gridOffsetY() {
       return (this.panY * this.zoom) % this.gridSize;
-    },
-
+    }
   },
   mounted() {
     this.updateCanvasView();
