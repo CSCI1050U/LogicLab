@@ -50,15 +50,52 @@
          }">
       
       <svg class="wires-layer" width="100%" height="100%">
-        <line
-          v-for="(line, i) in getAllConnections()"
-          :key="i"
-          :x1="line.x1"
-          :y1="line.y1"
-          :x2="line.x2"
-          :y2="line.y2"
-          :stroke="line.color"
+        <g
+          v-for="(path, i) in getAllConnections()"
+          :key="'path-' + i"
+          class="wire-group"
+        >
+          <path
+            :d="path.d"
+            :stroke="path.color"
+            stroke-width="2"
+            fill="none"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path
+            :d="path.d"
+            stroke="transparent"
+            stroke-width="12"
+            fill="none"
+            :style="{ 'pointer-events': 'stroke' }"
+            @mouseenter="selectedWireIndex = i"
+            @mouseleave="selectedWireIndex = null"
+          />
+          <circle
+            v-if="selectedWireIndex === i"
+            :cx="path.midX"
+            :cy="path.midY"
+            r="6"
+            fill="#4caf50"
+            stroke="#2e7d32"
+            stroke-width="1"
+            class="midpoint-control"
+            @mouseenter="selectedWireIndex = i"
+            @mouseleave="selectedWireIndex = null"
+            @pointerdown.stop="startMidpointDrag(i, $event)"
+          />
+        </g>
+        <path
+          v-if="draggingWire"
+          :d="getPreviewWirePath()"
+          stroke="#4caf50"
           stroke-width="2"
+          fill="none"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          opacity="0.7"
+          stroke-dasharray="5,5"
         />
       </svg>
 
@@ -76,7 +113,7 @@
           v-for="(port, index) in getInputPorts(module)"
           :key="'in-' + index"
           class="port input-port"
-          @click.stop="handleInputClick(key, index)"
+          @pointerup.stop="handleWireDrop(key, index, $event)"
           :style="{ left: port.x + 'px', top: port.y + 'px' }"
         ></div>
 
@@ -84,7 +121,7 @@
           v-for="(port, index) in getOutputPorts(module)"
           :key="'out-' + index"
           class="port output-port"
-          @click.stop="handleOutputClick(key, index)"
+          @pointerdown.stop="startWireDrag(key, index, $event)"
           :style="{ left: port.x + 'px', top: port.y + 'px' }"
         ></div>
       </div>
@@ -129,7 +166,10 @@ export default {
       panY: CANVAS_VIEW.panY,
       activeKey: null,
       offset: { x: 0, y: 0 },
-      selectedOutput: null,
+      draggingWire: null,
+      dragEndPoint: { x: 0, y: 0 },
+      selectedWireIndex: null,
+      draggingMidpoint: null,
       isOverTrash: false,
       tabs: [],
       renamingTab: null,
@@ -333,30 +373,163 @@ export default {
 
     moduleSelected(key, e) {
       this.$emit("moduleSelected", key);
+      this.selectedWireIndex = null;
     },
 
-    handleOutputClick(key, portIndex) {
-      this.selectedOutput = { key, portIndex };
+    startMidpointDrag(wireIndex, e) {
+      this.draggingMidpoint = { 
+        wireIndex, 
+        startX: e.clientX, 
+        hasMoved: false,
+        moveHandler: this.moveMidpoint.bind(this),
+        stopHandler: this.stopMidpointDrag.bind(this)
+      };
+      window.addEventListener("pointermove", this.draggingMidpoint.moveHandler);
+      window.addEventListener("pointerup", this.draggingMidpoint.stopHandler);
     },
 
-    handleInputClick(targetKey, portIndex) {
-      if (!this.selectedOutput) return;
-      const fromKey = this.selectedOutput.key;
-      const fromPort = this.selectedOutput.portIndex;
-      if (fromKey === targetKey) return;
+    moveMidpoint(e) {
+      if (!this.draggingMidpoint) return;
+      const deltaX = e.clientX - this.draggingMidpoint.startX;
+      
+      // Only start dragging if pointer has moved at least 3 pixels
+      if (!this.draggingMidpoint.hasMoved && Math.abs(deltaX) < 3) return;
+      
+      this.draggingMidpoint.hasMoved = true;
+      const mapping = this.getConnectionAtIndex(this.draggingMidpoint.wireIndex);
+      if (mapping && typeof mapping.connection === 'object') {
+        mapping.connection.midXOffset = (mapping.connection.midXOffset || 0) + deltaX;
+      }
+      this.draggingMidpoint.startX = e.clientX;
+      this.$forceUpdate();
+    },
+
+    stopMidpointDrag() {
+      if (!this.draggingMidpoint) return;
+      window.removeEventListener("pointermove", this.draggingMidpoint.moveHandler);
+      window.removeEventListener("pointerup", this.draggingMidpoint.stopHandler);
+      this.draggingMidpoint = null;
+      markEditTabAsModified();
+    },
+
+    getConnectionAtIndex(index) {
+      let count = 0;
+      for (const [key, gate] of Object.entries(this.SYSTEM)) {
+        if (!gate.Outputs) continue;
+        for (let ci = 0; ci < gate.Outputs.length; ci++) {
+          if (count === index) {
+            return { gateKey: key, connIndex: ci, connection: gate.Outputs[ci] };
+          }
+          count++;
+        }
+      }
+      return null;
+    },
+
+    startWireDrag(fromKey, fromPort, e) {
+      this.draggingWire = { fromKey, fromPort };
+      const rect = this.$refs.canvas.getBoundingClientRect();
+      const localX = e.clientX - rect.left;
+      const localY = e.clientY - rect.top;
+      this.dragEndPoint = { x: localX, y: localY };
+
+      this._wirePreviewMoveHandler = (evt) => this.moveWirePreview(evt);
+      this._wirePreviewUpHandler = () => this.cancelWireDrag();
+      window.addEventListener("pointermove", this._wirePreviewMoveHandler);
+      window.addEventListener("pointerup", this._wirePreviewUpHandler);
+    },
+
+    moveWirePreview(e) {
+      if (!this.draggingWire) return;
+      const rect = this.$refs.canvas.getBoundingClientRect();
+      const localX = e.clientX - rect.left;
+      const localY = e.clientY - rect.top;
+      this.dragEndPoint = { x: localX, y: localY };
+      this.$forceUpdate();
+    },
+
+    cancelWireDrag() {
+      this.draggingWire = null;
+      if (this._wirePreviewMoveHandler) {
+        window.removeEventListener("pointermove", this._wirePreviewMoveHandler);
+        this._wirePreviewMoveHandler = null;
+      }
+      if (this._wirePreviewUpHandler) {
+        window.removeEventListener("pointerup", this._wirePreviewUpHandler);
+        this._wirePreviewUpHandler = null;
+      }
+      this.$forceUpdate();
+    },
+
+    handleWireDrop(toKey, toPort, e) {
+      if (!this.draggingWire) return;
+      
+      const { fromKey, fromPort } = this.draggingWire;
+      if (fromKey === toKey) {
+        this.cancelWireDrag();
+        return;
+      }
 
       const fromGate = this.SYSTEM[fromKey];
-      const toGate = this.SYSTEM[targetKey];
+      const toGate = this.SYSTEM[toKey];
 
       if (!fromGate.Outputs) fromGate.Outputs = [];
-      fromGate.Outputs.push({ key: targetKey, port: portIndex, fromPort });
+      fromGate.Outputs.push({ key: toKey, port: toPort, fromPort });
 
       if (!toGate.Inputs) toGate.Inputs = [];
-      toGate.Inputs.push({ key: fromKey, port: fromPort, toPort: portIndex });
+      toGate.Inputs.push({ key: fromKey, port: fromPort, toPort });
 
-      this.selectedOutput = null;
+      this.cancelWireDrag();
       markEditTabAsModified();
       this.$forceUpdate();
+    },
+
+    getPreviewWirePath() {
+      if (!this.draggingWire) return "";
+      
+      const fromKey = this.draggingWire.fromKey;
+      const fromPort = this.draggingWire.fromPort;
+      const gate = this.SYSTEM[fromKey];
+      
+      if (!gate) return "";
+      
+      const outPorts = this.getOutputPorts(gate);
+      const outPort = outPorts[fromPort];
+      if (!outPort) return "";
+      
+      const gateScreenX = (gate.Position.x + this.CANVAS_VIEW.panX) * this.CANVAS_VIEW.zoom;
+      const gateScreenY = (gate.Position.y + this.CANVAS_VIEW.panY) * this.CANVAS_VIEW.zoom;
+      
+      const x1 = gateScreenX + (outPort.x + 5) * this.CANVAS_VIEW.zoom;
+      const y1 = gateScreenY + (outPort.y + 5) * this.CANVAS_VIEW.zoom;
+      const x2 = this.dragEndPoint.x;
+      const y2 = this.dragEndPoint.y;
+      
+      const result = this.generateOrthogonalPath(x1, y1, x2, y2);
+      return result.path;
+    },
+
+    // Claude AI assisted in generating this function
+    generateOrthogonalPath(x1, y1, x2, y2, midXOffset = 0) {
+      let midX = (x1 + x2) / 2 + midXOffset;
+      const midY = (y1 + y2) / 2;
+
+      const minMidX = Math.min(x1, x2) + 30;
+      const maxMidX = Math.max(x1, x2) - 30;
+      midX = Math.max(minMidX, Math.min(maxMidX, midX));
+
+      const dy = y2 - y1;
+      const s = dy > 0 ? 1 : (dy < 0 ? -1 : 1); 
+      const verticalDistance = Math.abs(dy);
+      const radius = 15;
+      const rV = verticalDistance <= 1 ? 0 : Math.min(radius, verticalDistance / 2);
+      const rH = Math.min(Math.abs(midX - x1), Math.abs(x2 - midX));
+      const r = Math.min(rV, rH);
+
+      const startDir = midX > x1 ? 1 : -1;
+      const endDir = x2 > midX ? 1 : -1;
+      const path = `M ${x1} ${y1} L ${midX - startDir * r} ${y1} Q ${midX} ${y1} ${midX} ${y1 + s * r} L ${midX} ${y2 - s * r} Q ${midX} ${y2} ${midX + endDir * r} ${y2} L ${x2} ${y2}`;
+      return { path, midX, midY };
     },
 
     getModuleStyle(module) {
@@ -405,7 +578,10 @@ export default {
           const x2 = targetScreenX + (inPort.x + 5) * this.CANVAS_VIEW.zoom;
           const y2 = targetScreenY + (inPort.y + 5) * this.CANVAS_VIEW.zoom;
           const color = gate.State === 1 ? "#4caf50" : "#777";
-          lines.push({ x1, y1, x2, y2, color });
+          
+          const midXOffset = connection.midXOffset || 0;
+          const result = this.generateOrthogonalPath(x1, y1, x2, y2, midXOffset);
+          lines.push({ d: result.path, color, midX: result.midX, midY: result.midY });
         }
       }
       return lines;
@@ -619,18 +795,7 @@ export default {
   position: absolute;
   top: 0;
   left: 0;
-  pointer-events: none;
   z-index: 1;
-}
-
-
-
-.wires-layer {
-  position: absolute;
-  top: 0;
-  left: 0;
-  pointer-events: none;
-  z-index: 0;
 }
 
 .module {
@@ -663,6 +828,25 @@ export default {
 .port:hover {
   background: #4caf50;
   transform: scale(1.3);
+}
+
+.wire-group {
+  pointer-events: none;
+}
+
+.wire-group path {
+  pointer-events: stroke;
+}
+
+.midpoint-control {
+  cursor: pointer;
+  transition: all 0.15s ease;
+  pointer-events: auto;
+}
+
+.midpoint-control:hover {
+  r: 8;
+  cursor: pointer;
 }
 
 .input-port {

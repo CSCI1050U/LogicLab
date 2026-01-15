@@ -289,6 +289,7 @@ export function getActiveCurrentNodes() {
   return TABS.tabs[TABS.activeTabId].CURRENT_NODES;
 }
 
+// function generated with help from GPT-5
 export const SYSTEM = new Proxy({}, {
   get(target, prop) {
     return getActiveSystem()[prop];
@@ -315,6 +316,7 @@ export const SYSTEM = new Proxy({}, {
   }
 });
 
+// function generated with help from GPT-5
 export const CURRENT_NODES = new Proxy([], {
   get(target, prop) {
     const activeNodes = getActiveCurrentNodes();
@@ -522,7 +524,7 @@ export function updateModulePosition(key, x, y) {
   }
 }
 
-
+// function generated with help from GPT-5
 function adjustPanForZoomChange(oldZoom, newZoom) {
   const viewportWidth = window.innerWidth - 300; 
   const viewportHeight = window.innerHeight - 100;
