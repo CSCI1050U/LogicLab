@@ -59,7 +59,7 @@
 </template>
 
 <script>
-import { TRUTHTABLE, registerModuleUpdateCallback } from "../sim.js";
+import { TRUTHTABLE, registerModuleUpdateCallback, CANVAS_VIEW } from "../sim.js";
 
 export default {
   name: "Modules",
@@ -68,7 +68,8 @@ export default {
       moduleSvgs: { ...TRUTHTABLE },
       isCollapsed: false,
       selectedCategory: "All",
-      scrollOffset: 0
+      scrollOffset: 0,
+      dragImageElement: null
     };
   },
   computed: {
@@ -121,33 +122,46 @@ export default {
     onDragStart(name, event) {
       event.dataTransfer.setData("moduleName", name);
       
+      if (this.dragImageElement && document.body.contains(this.dragImageElement)) {
+        document.body.removeChild(this.dragImageElement);
+      }
+      
       const module = this.moduleSvgs[name];
       if (module && module.Graphic) {
+        const baseSize = 64;
+        const zoom = CANVAS_VIEW.zoom || 1;
+        const scaledSize = baseSize * zoom;
+        
         const dragImageContainer = document.createElement('div');
         dragImageContainer.innerHTML = module.Graphic;
         dragImageContainer.style.position = 'absolute';
-        dragImageContainer.style.top = '-1000px';
-        dragImageContainer.style.left = '-1000px';
-        dragImageContainer.style.width = '64px';
-        dragImageContainer.style.height = '64px';
-        dragImageContainer.style.background = 'transparent';
+        dragImageContainer.style.top = '-10000px';
+        dragImageContainer.style.left = '-10000px';
+        dragImageContainer.style.width = scaledSize + 'px';
+        dragImageContainer.style.height = scaledSize + 'px';
         dragImageContainer.style.pointerEvents = 'none';
+        dragImageContainer.style.display = 'flex';
+        dragImageContainer.style.alignItems = 'center';
+        dragImageContainer.style.justifyContent = 'center';
         
         const svg = dragImageContainer.querySelector('svg');
         if (svg) {
-          svg.style.width = '64px';
-          svg.style.height = '64px';
+          svg.style.width = scaledSize + 'px';
+          svg.style.height = scaledSize + 'px';
           svg.style.display = 'block';
         }
         
         document.body.appendChild(dragImageContainer);
-        event.dataTransfer.setDragImage(dragImageContainer, 32, 32);
+        this.dragImageElement = dragImageContainer;
+        
+        event.dataTransfer.setDragImage(dragImageContainer, scaledSize / 2, scaledSize / 2);
         
         setTimeout(() => {
-          if (document.body.contains(dragImageContainer)) {
-            document.body.removeChild(dragImageContainer);
+          if (this.dragImageElement && document.body.contains(this.dragImageElement)) {
+            document.body.removeChild(this.dragImageElement);
+            this.dragImageElement = null;
           }
-        }, 0);
+        }, 100);
       }
     },
     

@@ -42,7 +42,10 @@
     </div>
 
     <!-- Canvas Area -->
-    <div class="canvas" ref="canvas" @dragover.prevent @drop="handleDrop" 
+    <div class="canvas" ref="canvas" 
+         @dragover.prevent 
+         @drop="handleDrop" 
+         @mousedown="startCanvasPan"
          :style="{
            '--grid-size': gridSize + 'px',
            '--grid-offset-x': gridOffsetX + 'px', 
@@ -151,7 +154,8 @@ import {
   markEditTabAsModified,
   CANVAS_VIEW,
   worldToScreen,
-  screenToWorld
+  screenToWorld,
+  addToPan
 } from "../sim.js";
 
 export default {
@@ -173,7 +177,9 @@ export default {
       isOverTrash: false,
       tabs: [],
       renamingTab: null,
-      newTabName: ""
+      newTabName: "",
+      isPanning: false,
+      panStartPoint: { x: 0, y: 0 }
     };
   },
   computed: {
@@ -287,11 +293,15 @@ export default {
       if (!moduleName) return;
       const rect = this.$refs.canvas.getBoundingClientRect();
       
-      const screenX = e.clientX - rect.left - 32;
-      const screenY = e.clientY - rect.top - 32;
+      // Account for the module's base size (64px) divided by 2 to center it
+      // The offset should be in world coordinates, so divide by zoom
+      const moduleHalfSize = 32; // Half of 64px base size
       
-      const worldX = (screenX / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panX;
-      const worldY = (screenY / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panY;
+      const screenX = e.clientX - rect.left;
+      const screenY = e.clientY - rect.top;
+      
+      const worldX = (screenX / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panX - moduleHalfSize;
+      const worldY = (screenY / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panY - moduleHalfSize;
       
       addModuleInstance(moduleName, worldX, worldY);
       this.$forceUpdate();
@@ -340,6 +350,11 @@ export default {
       }
       this.isOverTrash = false;
       this.activeKey = null;
+      
+      if (this.$refs.trashZone) {
+        this.$refs.trashZone.style.backgroundColor = "#f8f8f8";
+      }
+      
       window.removeEventListener("pointermove", this.moveModule);
       window.removeEventListener("pointerup", this.stopMove);
       this.$forceUpdate();
@@ -616,6 +631,56 @@ export default {
         `;
       }
       return svg;
+    },
+
+    startCanvasPan(e) {
+      if (this.activeKey || this.draggingWire || this.draggingMidpoint) {
+        return;
+      }
+      
+      if (e.button !== 0) return;
+      
+      const target = e.target;
+      if (target.closest('.module') || 
+          target.closest('.port') || 
+          target.closest('.wire-group') ||
+          target.closest('.midpoint-control')) {
+        return;
+      }
+      
+      this.isPanning = true;
+      this.panStartPoint = { x: e.clientX, y: e.clientY };
+      
+      window.addEventListener('mousemove', this.doCanvasPan);
+      window.addEventListener('mouseup', this.stopCanvasPan);
+      
+      this.$refs.canvas.style.cursor = 'grabbing';
+    },
+
+    doCanvasPan(e) {
+      if (!this.isPanning) return;
+      
+      const deltaX = e.clientX - this.panStartPoint.x;
+      const deltaY = e.clientY - this.panStartPoint.y;
+      
+      const worldDeltaX = deltaX / this.CANVAS_VIEW.zoom;
+      const worldDeltaY = deltaY / this.CANVAS_VIEW.zoom;
+      
+      addToPan(worldDeltaX, worldDeltaY);
+      
+      this.panStartPoint = { x: e.clientX, y: e.clientY };
+      this.updateCanvasView();
+    },
+
+    stopCanvasPan() {
+      if (!this.isPanning) return;
+      
+      this.isPanning = false;
+      
+      window.removeEventListener('mousemove', this.doCanvasPan);
+      window.removeEventListener('mouseup', this.stopCanvasPan);
+      
+      this.$refs.canvas.style.cursor = 'default';
     }
   }
 };
@@ -784,6 +849,7 @@ export default {
   border-radius: 0;
   overflow: hidden;
   background-color: #fdfdfd;
+  cursor: grab;
   background-image: 
     linear-gradient(to right, #e0e0e0 1px, transparent 1px),
     linear-gradient(to bottom, #e0e0e0 1px, transparent 1px);
