@@ -2,43 +2,68 @@
   <div class="canvas-container">
     <!-- Tab Bar -->
     <div class="tab-bar">
-      <div
-        v-for="tab in tabs"
-        :key="tab.id"
-        class="tab"
-        :class="{ active: tab.isActive, 'edit-tab': tab.isEditTab }"
-        @click="switchToTab(tab.id)"
-        @dblclick="startRenaming(tab.id)"
-      >
-        <input
-          v-if="renamingTab === tab.id"
-          v-model="newTabName"
-          @blur="finishRenaming"
-          @keyup.enter="finishRenaming"
-          @keyup.esc="cancelRenaming"
-          class="tab-rename-input"
-          ref="renameInput"
-        />
-        <span v-else class="tab-name">{{ tab.name }}<span v-if="tab.hasUnsavedChanges" class="unsaved-indicator">•</span></span>
-        <button
-          v-if="tab.isEditTab"
-          @click.stop="saveEdit"
-          class="tab-save"
-          title="Save changes"
+      <div class="tabs-left">
+        <div
+          v-for="tab in tabs"
+          :key="tab.id"
+          class="tab"
+          :class="{ active: tab.isActive, 'edit-tab': tab.isEditTab }"
+          @click="switchToTab(tab.id)"
+          @dblclick="startRenaming(tab.id)"
         >
-          💾
-        </button>
-        <button
-          v-if="tabs.length > 1"
-          @click.stop="closeTab(tab.id)"
-          class="tab-close"
-        >
-          ×
+          <input
+            v-if="renamingTab === tab.id"
+            v-model="newTabName"
+            @blur="finishRenaming"
+            @keyup.enter="finishRenaming"
+            @keyup.esc="cancelRenaming"
+            class="tab-rename-input"
+            ref="renameInput"
+          />
+          <span v-else class="tab-name">{{ tab.name }}<span v-if="tab.hasUnsavedChanges" class="unsaved-indicator">•</span></span>
+          <button
+            v-if="tab.isEditTab"
+            @click.stop="saveEdit"
+            class="tab-save"
+            title="Save changes"
+          >
+            💾
+          </button>
+          <button
+            v-if="tabs.length > 1"
+            @click.stop="closeTab(tab.id)"
+            class="tab-close"
+          >
+            ×
+          </button>
+        </div>
+        <button @click="createNewTab" class="new-tab-button" title="Create new tab">
+          +
         </button>
       </div>
-      <button @click="createNewTab" class="new-tab-button" title="Create new tab">
-        +
-      </button>
+      
+      <div class="tabs-right">
+        <input 
+          type="file" 
+          ref="fileInput" 
+          style="display: none" 
+          @change="handleFileSelect"
+        />
+        <button @click="triggerFileInput" class="icon-button" title="Import File">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+        </button>
+        <button @click="saveData" class="icon-button" title="Export Data">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+        </button>
+      </div>
     </div>
 
     <!-- Canvas Area -->
@@ -153,9 +178,9 @@ import {
   saveEditTab,
   markEditTabAsModified,
   CANVAS_VIEW,
-  worldToScreen,
-  screenToWorld,
-  addToPan
+  addToPan,
+  exportData,
+  importData
 } from "../sim.js";
 
 export default {
@@ -276,6 +301,22 @@ export default {
       if (success) {
         console.log('Module saved successfully');
       }
+    },
+
+    saveData() {
+      exportData();
+    },
+
+    handleFileSelect(event) {
+      const file = event.target.files[0];
+      if (file) {
+        importData(file);
+        this.refreshCanvas();
+      }
+    },
+
+    triggerFileInput() {
+      this.$refs.fileInput.click();
     },
 
     handleKeydown(e) {
@@ -697,12 +738,30 @@ export default {
 
 .tab-bar {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   background: #2d2d2d;
   border-bottom: 1px solid #444;
   padding: 0 8px;
   gap: 2px;
   min-height: 36px;
+}
+
+.tabs-left {
+  display: flex;
   align-items: center;
+  gap: 2px;
+  flex: 1;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.tabs-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 12px;
+  flex-shrink: 0;
 }
 
 .tab {
@@ -840,6 +899,32 @@ export default {
 .new-tab-button:hover {
   background: #007acc;
   color: white;
+}
+
+.icon-button {
+  background: #444444;
+  border: none;
+  border-radius: 4px;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-size: 16px;
+  color: #cccccc;
+  transition: all 0.2s ease;
+  min-width: 32px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon-button:hover {
+  background: #007acc;
+  color: white;
+  transform: translateY(-1px);
+}
+
+.icon-button:active {
+  transform: translateY(0);
 }
 
 .canvas {

@@ -8,14 +8,6 @@
     <!-- Sidebar Panel -->
     <div class="sidebar-panel" v-show="!isCollapsed">
       <div class="button-group">
-        <button @click="saveData">Export Data</button>
-        <input 
-          type="file" 
-          ref="fileInput" 
-          style="display: none" 
-          @change="handleFileSelect"
-        />
-        <button @click="triggerFileInput">Import File</button>
         <button @click="showCreateModal">Create Module</button>
       </div>
 
@@ -53,8 +45,6 @@
 import { 
   SYSTEM, 
   TRUTHTABLE,
-  exportData, 
-  importData, 
   createModule, 
   refreshCanvas, 
   updateCurrentNodes,
@@ -116,22 +106,6 @@ export default {
         this.$forceUpdate();
       }
     },
-
-    saveData() {
-      exportData();
-    },
-
-    handleFileSelect(event) {
-      const file = event.target.files[0];
-      if (file) importData(file);
-    },
-
-    triggerFileInput() {
-      this.$refs.fileInput.click();
-      refreshCanvas();
-    },
-
-
 
     showCreateModal() {
       this.$emit('showCreateModal');
