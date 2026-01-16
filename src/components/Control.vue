@@ -71,6 +71,18 @@
     >
       +
     </button>
+
+    <!-- Create Module Button Separator -->
+    <div class="control-separator"></div>
+
+    <!-- Create Module Button -->
+    <button 
+      @click="showCreateModal"
+      class="create-module-btn"
+      title="Create Custom Module"
+    >
+      Create Module
+    </button>
   </div>
 </template>
 
@@ -86,7 +98,8 @@ import {
   zoomOut,
   getZoomPercentage,
   canZoomIn,
-  canZoomOut
+  canZoomOut,
+  registerViewUpdateCallback
 } from '../sim.js';
 
 export default {
@@ -116,6 +129,9 @@ export default {
   mounted() {
     setSimulationSpeed(this.currentSpeed);
     this.isRunning = getSimulationState();
+    registerViewUpdateCallback(() => {
+      this.zoomUpdateTrigger++;
+    });
   },
   watch: {
     '$options.computed.zoomPercentage'() {
@@ -175,6 +191,10 @@ export default {
     zoomOutCanvas() {
       zoomOut();
       this.zoomUpdateTrigger++;
+    },
+
+    showCreateModal() {
+      this.$emit('showCreateModal');
     }
   }
 };
@@ -197,7 +217,7 @@ export default {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 390px;
+  min-width: 500px;
 }
 
 
@@ -346,6 +366,24 @@ button:disabled:hover {
   font-size: 11px;
   font-weight: 600;
   color: #333;
+}
+
+.create-module-btn {
+  height: 32px;
+  padding: 0 16px;
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  border: 2px solid #3b82f6;
+  color: white;
+  font-size: 12px;
+  font-weight: bold;
+  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
+  white-space: nowrap;
+}
+
+.create-module-btn:hover {
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  border-color: #2563eb;
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
 }
 
 @media (max-width: 768px) {

@@ -1,17 +1,13 @@
 <template>
-  <div class="sidebar-container" :class="{ collapsed: isCollapsed }">
-    <!-- Toggle Tab -->
-    <div class="toggle-tab" @click="toggleCollapse">
-      <span class="tab-text">{{ isCollapsed ? 'Tools ◀' : 'Tools ▶' }}</span>
-    </div>
+  <div class="sidebar-container" v-if="selectedModule">
+    <!-- Close Button -->
+    <button class="close-btn" @click="closeSidebar" title="Close">
+      ×
+    </button>
     
     <!-- Sidebar Panel -->
-    <div class="sidebar-panel" v-show="!isCollapsed">
-      <div class="button-group">
-        <button @click="showCreateModal">Create Module</button>
-      </div>
-
-      <div v-if="selectedModule" class="module-details">
+    <div class="sidebar-panel">
+      <div class="module-details">
         <h3>Module Details</h3>
         <p><strong>Type:</strong> {{ selectedModule.Truth }}</p>
         <p><strong>State:</strong> {{ selectedModule.State }}</p>
@@ -33,10 +29,6 @@
           Edit Module
         </button>
       </div>
-
-      <div v-else class="no-selection">
-        <p>No module selected.</p>
-      </div>
     </div>
   </div>
 </template>
@@ -57,8 +49,7 @@ export default {
   data() {
     return {
       selectedModule: null,
-      selectedKey: null,
-      isCollapsed: false
+      selectedKey: null
     };
   },
   computed: {
@@ -74,8 +65,9 @@ export default {
   },
 
   methods: {
-    toggleCollapse() {
-      this.isCollapsed = !this.isCollapsed;
+    closeSidebar() {
+      this.selectedModule = null;
+      this.selectedKey = null;
     },
 
     displayModuleDetails(key) {
@@ -107,10 +99,6 @@ export default {
       }
     },
 
-    showCreateModal() {
-      this.$emit('showCreateModal');
-    },
-
     editModule() {
       if (this.selectedModule && this.selectedKey) {
         const truthType = this.selectedModule.Truth;
@@ -129,45 +117,36 @@ export default {
   right: 16px;
   transform: translateY(-50%);
   z-index: 900;
-  transition: all 0.3s ease;
+  animation: slideLeft 0.3s ease-out;
 }
 
-.sidebar-container.collapsed {
-  right: 0;
-}
-
-
-.toggle-tab {
-  background: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(2px);
-  border: 2px solid rgba(226, 232, 240, 0.9);
-  border-right: none;
-  border-radius: 16px 0 0 16px;
-  padding: 12px 8px;
+.close-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 2px solid rgba(226, 232, 240, 0.8);
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  font-weight: bold;
+  color: #64748b;
   cursor: pointer;
   transition: all 0.2s ease;
-  box-shadow: -4px 0 12px rgba(0, 0, 0, 0.08);
-  position: absolute;
-  left: -42px;
-  top: 50%;
-  transform: translateY(-50%);
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
+  z-index: 10;
+  padding: 0;
+  line-height: 1;
 }
 
-.toggle-tab:hover {
-  background: rgba(255, 255, 255, 0.9);
-  transform: translateY(-50%) translateX(-2px);
-  box-shadow: -6px 0 16px rgba(0, 0, 0, 0.12);
-}
-
-.tab-text {
-  font-family: "Segoe UI", sans-serif;
-  font-size: 14px;
-  font-weight: 600;
-  color: #333;
-  user-select: none;
-  white-space: nowrap;
+.close-btn:hover {
+  background: #ff4757;
+  border-color: #ff4757;
+  color: white;
+  transform: scale(1.1);
 }
 
 .sidebar-panel {
@@ -176,11 +155,10 @@ export default {
   border: 2px solid rgba(226, 232, 240, 0.9);
   border-radius: 16px;
   box-shadow: -8px 0 32px rgba(0, 0, 0, 0.12);
-  animation: slideLeft 0.3s ease-out;
   width: 200px;
   max-height: 70vh;
   overflow-y: auto;
-  padding: 12px;
+  padding: 40px 12px 12px 12px;
 }
 
 @keyframes slideLeft {
@@ -192,13 +170,6 @@ export default {
     opacity: 1;
     transform: translateX(0);
   }
-}
-
-.button-group {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 20px;
 }
 
 button {
@@ -280,20 +251,6 @@ button:active {
   margin: 4px 0;
 }
 
-
-.no-selection {
-  margin-top: 20px;
-  text-align: center;
-  color: #64748b;
-  font-style: italic;
-  background: rgba(255, 255, 255, 0.85);
-  border: 2px solid rgba(203, 213, 224, 0.6);
-  border-radius: 8px;
-  padding: 16px;
-  backdrop-filter: blur(12px);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
-}
-
 .sidebar-panel::-webkit-scrollbar {
   width: 6px;
 }
@@ -316,15 +273,13 @@ button:active {
   .sidebar-panel {
     width: 240px;
     max-height: 60vh;
-    padding: 12px;
+    padding: 40px 12px 12px 12px;
   }
   
-  .toggle-tab {
-    padding: 10px 6px;
-  }
-  
-  .tab-text {
-    font-size: 12px;
+  .close-btn {
+    width: 24px;
+    height: 24px;
+    font-size: 18px;
   }
   
   button {

@@ -252,6 +252,7 @@ export let TABS = {
 export let STEP_BY_STEP_MODE = 0; 
 let moduleUpdateCallbacks = [];
 let tabUpdateCallbacks = [];
+let viewUpdateCallbacks = [];
 let canvasRefreshFn = null;
 
 let selectedModuleKey = null;
@@ -350,7 +351,13 @@ export function createTab(name = null) {
     name: tabName,
     SYSTEM: {},
     CURRENT_NODES: [],
-    isEditTab: false
+    isEditTab: false,
+    viewState: {
+      zoom: 1.0,
+      panX: 0,
+      panY: 0,
+      currentZoomIndex: 3
+    }
   };
   
   if (!TABS.activeTabId) {
@@ -379,13 +386,20 @@ export function createEditTab(moduleName) {
     CURRENT_NODES: [],
     isEditTab: true,
     originalModuleName: moduleName,
-    hasUnsavedChanges: false
+    hasUnsavedChanges: false,
+    viewState: {
+      zoom: 1.0,
+      panX: 0,
+      panY: 0,
+      currentZoomIndex: 3
+    }
   };
   
   TABS.activeTabId = tabId;
   
   refreshCanvas();
   notifyTabUpdate();
+  notifyViewUpdate();
   return tabId;
 }
 
@@ -395,9 +409,41 @@ export function switchTab(tabId) {
     return false;
   }
   
+  // Save current view state before switching
+  if (TABS.activeTabId && TABS.tabs[TABS.activeTabId]) {
+    TABS.tabs[TABS.activeTabId].viewState = {
+      zoom: CANVAS_VIEW.zoom,
+      panX: CANVAS_VIEW.panX,
+      panY: CANVAS_VIEW.panY,
+      currentZoomIndex: CANVAS_VIEW.currentZoomIndex
+    };
+  }
+  
   TABS.activeTabId = tabId;
+  
+  // Restore view state for new active tab
+  if (TABS.tabs[tabId].viewState) {
+    CANVAS_VIEW.zoom = TABS.tabs[tabId].viewState.zoom;
+    CANVAS_VIEW.panX = TABS.tabs[tabId].viewState.panX;
+    CANVAS_VIEW.panY = TABS.tabs[tabId].viewState.panY;
+    CANVAS_VIEW.currentZoomIndex = TABS.tabs[tabId].viewState.currentZoomIndex;
+  } else {
+    // Initialize if missing
+    TABS.tabs[tabId].viewState = {
+      zoom: 1.0,
+      panX: 0,
+      panY: 0,
+      currentZoomIndex: 3
+    };
+    CANVAS_VIEW.zoom = 1.0;
+    CANVAS_VIEW.panX = 0;
+    CANVAS_VIEW.panY = 0;
+    CANVAS_VIEW.currentZoomIndex = 3;
+  }
+  
   refreshCanvas();
   notifyTabUpdate();
+  notifyViewUpdate();
   return true;
 }
 
@@ -552,7 +598,17 @@ export function zoomIn() {
     adjustPanForZoomChange(oldZoom, newZoom);
     
     CANVAS_VIEW.zoom = newZoom;
+    
+
+    if (TABS.activeTabId && TABS.tabs[TABS.activeTabId]) {
+      TABS.tabs[TABS.activeTabId].viewState.zoom = CANVAS_VIEW.zoom;
+      TABS.tabs[TABS.activeTabId].viewState.panX = CANVAS_VIEW.panX;
+      TABS.tabs[TABS.activeTabId].viewState.panY = CANVAS_VIEW.panY;
+      TABS.tabs[TABS.activeTabId].viewState.currentZoomIndex = CANVAS_VIEW.currentZoomIndex;
+    }
+    
     refreshCanvas();
+    notifyViewUpdate();
     return true;
   }
   return false;
@@ -567,7 +623,17 @@ export function zoomOut() {
     adjustPanForZoomChange(oldZoom, newZoom);
     
     CANVAS_VIEW.zoom = newZoom;
+    
+
+    if (TABS.activeTabId && TABS.tabs[TABS.activeTabId]) {
+      TABS.tabs[TABS.activeTabId].viewState.zoom = CANVAS_VIEW.zoom;
+      TABS.tabs[TABS.activeTabId].viewState.panX = CANVAS_VIEW.panX;
+      TABS.tabs[TABS.activeTabId].viewState.panY = CANVAS_VIEW.panY;
+      TABS.tabs[TABS.activeTabId].viewState.currentZoomIndex = CANVAS_VIEW.currentZoomIndex;
+    }
+    
     refreshCanvas();
+    notifyViewUpdate();
     return true;
   }
   return false;
@@ -578,7 +644,15 @@ export function setZoom(zoomLevel) {
   if (index !== -1) {
     CANVAS_VIEW.currentZoomIndex = index;
     CANVAS_VIEW.zoom = zoomLevel;
+    
+
+    if (TABS.activeTabId && TABS.tabs[TABS.activeTabId]) {
+      TABS.tabs[TABS.activeTabId].viewState.zoom = CANVAS_VIEW.zoom;
+      TABS.tabs[TABS.activeTabId].viewState.currentZoomIndex = CANVAS_VIEW.currentZoomIndex;
+    }
+    
     refreshCanvas();
+    notifyViewUpdate();
     return true;
   }
   return false;
@@ -603,12 +677,26 @@ export function canZoomOut() {
 export function setPan(x, y) {
   CANVAS_VIEW.panX = x;
   CANVAS_VIEW.panY = y;
+  
+
+  if (TABS.activeTabId && TABS.tabs[TABS.activeTabId]) {
+    TABS.tabs[TABS.activeTabId].viewState.panX = CANVAS_VIEW.panX;
+    TABS.tabs[TABS.activeTabId].viewState.panY = CANVAS_VIEW.panY;
+  }
+  
   refreshCanvas();
 }
 
 export function addToPan(deltaX, deltaY) {
   CANVAS_VIEW.panX += deltaX;
   CANVAS_VIEW.panY += deltaY;
+  
+
+  if (TABS.activeTabId && TABS.tabs[TABS.activeTabId]) {
+    TABS.tabs[TABS.activeTabId].viewState.panX = CANVAS_VIEW.panX;
+    TABS.tabs[TABS.activeTabId].viewState.panY = CANVAS_VIEW.panY;
+  }
+  
   refreshCanvas();
 }
 
@@ -617,7 +705,19 @@ export function resetView() {
   CANVAS_VIEW.currentZoomIndex = 3;
   CANVAS_VIEW.panX = 0;
   CANVAS_VIEW.panY = 0;
+  
+
+  if (TABS.activeTabId && TABS.tabs[TABS.activeTabId]) {
+    TABS.tabs[TABS.activeTabId].viewState = {
+      zoom: 1.0,
+      panX: 0,
+      panY: 0,
+      currentZoomIndex: 3
+    };
+  }
+  
   refreshCanvas();
+  notifyViewUpdate();
 }
 
 export function exportData() {
@@ -866,6 +966,14 @@ export function registerTabUpdateCallback(fn) {
 
 function notifyTabUpdate() {
   tabUpdateCallbacks.forEach(fn => fn());
+}
+
+export function registerViewUpdateCallback(fn) {
+  viewUpdateCallbacks.push(fn);
+}
+
+function notifyViewUpdate() {
+  viewUpdateCallbacks.forEach(fn => fn());
 }
 
 export function setSelectedModule(key, updateFn) {

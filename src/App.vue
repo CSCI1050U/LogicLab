@@ -37,9 +37,9 @@ export default {
   <div class="layout">
     <div class="canvas-section">
       <Canvas @moduleSelected="displayModuleDetails" />
-      <Control />
+      <Control @showCreateModal="showCreateModal" />
       <Modules />
-      <Sidebar ref="sidebar" @showCreateModal="showCreateModal" />
+      <Sidebar ref="sidebar" />
     </div>
     
     <!-- Create Module Modal -->
