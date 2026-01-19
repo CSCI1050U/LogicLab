@@ -180,7 +180,8 @@ import {
   CANVAS_VIEW,
   addToPan,
   exportData,
-  importData
+  importData,
+  refreshCanvas
 } from "../sim.js";
 
 export default {
@@ -311,7 +312,8 @@ export default {
       const file = event.target.files[0];
       if (file) {
         importData(file);
-        this.refreshCanvas();
+        // Reset file input so the same file can be imported again
+        event.target.value = '';
       }
     },
 

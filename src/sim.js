@@ -721,10 +721,20 @@ export function resetView() {
 }
 
 export function exportData() {
+  // Only export custom modules from TRUTHTABLE (those with Subsystem property)
+  const customModules = {};
+  for (const [key, value] of Object.entries(TRUTHTABLE)) {
+    if (value.Subsystem) {
+      customModules[key] = value;
+    }
+  }
+  
   const combined = {
-    truthTable: TRUTHTABLE,
+    version: "1.0",
+    customModules: customModules,
     tabs: TABS
   };
+  
   const blob = new Blob([JSON.stringify(combined, null, 2)], {
     type: 'application/json'
   });
@@ -741,19 +751,121 @@ export function exportData() {
 export function importData(file) {
   const reader = new FileReader();
   reader.onload = (e) => {
-    const contents = e.target.result;
-    const data = JSON.parse(contents);
-    
-    if (data.tabs) {
-      Object.assign(TABS, data.tabs);
-    } else if (data.system) {
-      const activeSystem = getActiveSystem();
-      Object.assign(activeSystem, data.system);
+    try {
+      const contents = e.target.result;
+      const data = JSON.parse(contents);
+      
+      // Validate imported data
+      if (!data || typeof data !== 'object') {
+        console.error('Invalid data format');
+        return;
+      }
+      
+      // Import custom modules (avoid overwriting existing ones)
+      if (data.customModules) {
+        const importedModules = [];
+        const skippedModules = [];
+        
+        for (const [key, value] of Object.entries(data.customModules)) {
+          // Only import if module doesn't already exist
+          if (!TRUTHTABLE[key]) {
+            TRUTHTABLE[key] = value;
+            importedModules.push(key);
+          } else {
+            // Create a unique name by appending a number
+            let counter = 1;
+            let newKey = `${key}_${counter}`;
+            while (TRUTHTABLE[newKey]) {
+              counter++;
+              newKey = `${key}_${counter}`;
+            }
+            TRUTHTABLE[newKey] = value;
+            importedModules.push(`${key} → ${newKey}`);
+          }
+        }
+        
+        if (importedModules.length > 0) {
+          console.log('Imported custom modules:', importedModules);
+        }
+        if (skippedModules.length > 0) {
+          console.log('Skipped existing modules:', skippedModules);
+        }
+      }
+      
+      // Import tabs (add as new tabs, don't overwrite existing ones)
+      if (data.tabs && data.tabs.tabs) {
+        const importedTabIds = [];
+        let newActiveTabId = null;
+        
+        // Import each tab as a new tab
+        for (const [oldTabId, tabData] of Object.entries(data.tabs.tabs)) {
+          // Generate a new unique tab ID
+          const newTabId = `tab_${TABS.nextTabId++}`;
+          
+          // Create the new tab with imported data
+          TABS.tabs[newTabId] = {
+            name: tabData.name || 'Imported Tab',
+            SYSTEM: JSON.parse(JSON.stringify(tabData.SYSTEM || {})), // Deep clone
+            CURRENT_NODES: [...(tabData.CURRENT_NODES || [])], // Clone array
+            isEditTab: tabData.isEditTab || false,
+            originalModuleName: tabData.originalModuleName,
+            hasUnsavedChanges: false, // Reset unsaved changes flag
+            viewState: tabData.viewState || {
+              zoom: 1.0,
+              panX: 0,
+              panY: 0,
+              currentZoomIndex: 3
+            }
+          };
+          
+          importedTabIds.push(newTabId);
+          
+          // Remember the first imported tab to switch to it
+          if (!newActiveTabId) {
+            newActiveTabId = newTabId;
+          }
+        }
+        
+        // Switch to the first imported tab
+        if (newActiveTabId) {
+          TABS.activeTabId = newActiveTabId;
+          
+          // Restore the imported tab's view state to CANVAS_VIEW
+          const activeViewState = TABS.tabs[newActiveTabId].viewState;
+          CANVAS_VIEW.zoom = activeViewState.zoom;
+          CANVAS_VIEW.panX = activeViewState.panX;
+          CANVAS_VIEW.panY = activeViewState.panY;
+          CANVAS_VIEW.currentZoomIndex = activeViewState.currentZoomIndex;
+        }
+        
+        console.log(`Imported ${importedTabIds.length} tab(s):`, importedTabIds.map(id => TABS.tabs[id].name));
+      }
+      // Legacy format support (old exports that had system directly)
+      else if (data.system) {
+        // Create a new tab for the imported system
+        const newTabId = createTab('Imported Circuit');
+        const newSystem = TABS.tabs[newTabId].SYSTEM;
+        Object.assign(newSystem, data.system);
+        
+        // Switch to the new tab
+        switchTab(newTabId);
+        
+        console.log('Imported system to new tab (legacy format)');
+      }
+      
+      // Trigger all necessary updates
+      notifyTabUpdate();
+      notifyModuleUpdate();
+      notifyViewUpdate();
+      refreshCanvas();
+      
+      console.log('Import completed successfully');
+    } catch (error) {
+      console.error('Error importing data:', error);
+      alert('Failed to import data. The file may be corrupted or in an invalid format.');
     }
   };
   reader.readAsText(file);
-  notifyModuleUpdate();
-  refreshCanvas();
 }
 
 function tuple(arr) {
