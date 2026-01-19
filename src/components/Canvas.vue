@@ -141,6 +141,7 @@
           v-for="(port, index) in getInputPorts(module)"
           :key="'in-' + index"
           class="port input-port"
+          @pointerdown.stop
           @pointerup.stop="handleWireDrop(key, index, $event)"
           :style="{ left: port.x + 'px', top: port.y + 'px' }"
         ></div>
@@ -181,7 +182,9 @@ import {
   addToPan,
   exportData,
   importData,
-  refreshCanvas
+  refreshCanvas,
+  resolve_node,
+  CURRENT_NODES
 } from "../sim.js";
 
 export default {
@@ -351,6 +354,9 @@ export default {
     },
 
     startMove(key, e) {
+      // Don't start module move if we're already dragging a wire
+      if (this.draggingWire) return;
+      
       e.preventDefault();
       const rect = this.$refs.canvas.getBoundingClientRect();
       const module = this.SYSTEM[key];
@@ -536,6 +542,14 @@ export default {
 
       if (!toGate.Inputs) toGate.Inputs = [];
       toGate.Inputs.push({ key: fromKey, port: fromPort, toPort });
+
+      // Resolve the target gate immediately to update its state
+      resolve_node(toKey);
+      
+      // Add the target gate to CURRENT_NODES if not already there
+      if (!CURRENT_NODES.includes(toKey)) {
+        CURRENT_NODES.push(toKey);
+      }
 
       this.cancelWireDrag();
       markEditTabAsModified();
