@@ -258,6 +258,9 @@ let canvasRefreshFn = null;
 let selectedModuleKey = null;
 let sidebarUpdateFn = null;
 
+// Initialization flag to prevent saving blank state during startup
+let isAppInitialized = false;
+
 export let CANVAS_VIEW = {
   zoom: 1.0,
   panX: 0,
@@ -265,6 +268,111 @@ export let CANVAS_VIEW = {
   zoomLevels: [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0],
   currentZoomIndex: 3 
 };
+
+
+export function saveToLocalStorage() {
+  try {
+    const customModules = {};
+    for (const [key, value] of Object.entries(TRUTHTABLE)) {
+      if (value.Subsystem) {
+        customModules[key] = value;
+      }
+    }
+    
+    const dataToSave = {
+      version: "1.0",
+      customModules: customModules,
+      tabs: TABS
+    };
+    
+    localStorage.setItem('circuit-data', JSON.stringify(dataToSave));
+    console.log('Data saved to localStorage');
+  } catch (error) {
+    console.error('Error saving to localStorage:', error);
+    if (error instanceof DOMException && error.code === 22) {
+      console.warn('localStorage quota exceeded');
+    }
+  }
+}
+
+export function loadFromLocalStorage() {
+  try {
+    const savedData = localStorage.getItem('circuit-data');
+    if (!savedData) {
+      console.log('No saved data in localStorage');
+      return false;
+    }
+    
+    const data = JSON.parse(savedData);
+    
+    if (!data || typeof data !== 'object') {
+      console.warn('Invalid data format in localStorage');
+      return false;
+    }
+    
+    if (data.customModules && typeof data.customModules === 'object') {
+      for (const [key, value] of Object.entries(data.customModules)) {
+        if (!TRUTHTABLE[key]) {
+          TRUTHTABLE[key] = value;
+        } else {
+          let counter = 1;
+          let newKey = `${key}_${counter}`;
+          while (TRUTHTABLE[newKey]) {
+            counter++;
+            newKey = `${key}_${counter}`;
+          }
+          TRUTHTABLE[newKey] = value;
+        }
+      }
+      console.log('Imported custom modules from localStorage');
+    }
+    
+    if (data.tabs && data.tabs.tabs && typeof data.tabs.tabs === 'object') {
+      const hasNonDefaultTabs = Object.keys(data.tabs.tabs).length > 0;
+      if (hasNonDefaultTabs && Object.keys(TABS.tabs).length === 1) {
+        const defaultTabId = Object.keys(TABS.tabs)[0];
+        const defaultTab = TABS.tabs[defaultTabId];
+        if (Object.keys(defaultTab.SYSTEM).length === 0) {
+          delete TABS.tabs[defaultTabId];
+        }
+      }
+      
+      TABS.tabs = JSON.parse(JSON.stringify(data.tabs.tabs));
+      TABS.activeTabId = data.tabs.activeTabId || null;
+      TABS.nextTabId = data.tabs.nextTabId || 1;
+      
+
+      if (Object.keys(TABS.tabs).length === 0) {
+        createTab();
+      } else if (!TABS.activeTabId || !TABS.tabs[TABS.activeTabId]) {
+        TABS.activeTabId = Object.keys(TABS.tabs)[0];
+      }
+      
+      console.log('Imported tabs from localStorage');
+    }
+    
+    notifyTabUpdate();
+    notifyModuleUpdate();
+    notifyViewUpdate();
+    refreshCanvas();
+    
+    saveToLocalStorage();
+    
+    isAppInitialized = true;
+    
+    return true;
+  } catch (error) {
+    console.error('Error loading from localStorage:', error);
+    isAppInitialized = true;
+    return false;
+  }
+}
+
+function notifyStateChanged() {
+  if (isAppInitialized) {
+    saveToLocalStorage();
+  }
+}
 
 export function worldToScreen(worldX, worldY) {
   return {
@@ -365,6 +473,7 @@ export function createTab(name = null) {
   }
   
   notifyTabUpdate();
+  notifyStateChanged();
   return tabId;
 }
 
@@ -400,6 +509,7 @@ export function createEditTab(moduleName) {
   refreshCanvas();
   notifyTabUpdate();
   notifyViewUpdate();
+  notifyStateChanged();
   return tabId;
 }
 
@@ -444,6 +554,7 @@ export function switchTab(tabId) {
   refreshCanvas();
   notifyTabUpdate();
   notifyViewUpdate();
+  notifyStateChanged();
   return true;
 }
 
@@ -463,6 +574,7 @@ export function deleteTab(tabId) {
   
   refreshCanvas();
   notifyTabUpdate();
+  notifyStateChanged();
   return true;
 }
 
@@ -471,6 +583,7 @@ export function renameTab(tabId, newName) {
   
   TABS.tabs[tabId].name = newName;
   notifyTabUpdate();
+  notifyStateChanged();
   return true;
 }
 
@@ -505,6 +618,7 @@ export function saveEditTab() {
   recalculateModuleLogic(moduleName);
   
   notifyTabUpdate();
+  notifyStateChanged();
   
   console.log(`Module ${moduleName} has been updated`);
   return true;
@@ -515,6 +629,7 @@ export function markEditTabAsModified() {
   if (activeTab && activeTab.isEditTab) {
     activeTab.hasUnsavedChanges = true;
     notifyTabUpdate();
+    notifyStateChanged();
   }
 }
 
@@ -554,6 +669,7 @@ export function addModuleInstance(name, x = 0, y = 0) {
   console.log("Module added:", key, activeSystem);
   
   markEditTabAsModified();
+  notifyStateChanged();
   
   return key;
 }
@@ -567,6 +683,7 @@ export function updateModulePosition(key, x, y) {
     };
     
     markEditTabAsModified();
+    notifyStateChanged();
   }
 }
 
@@ -609,6 +726,7 @@ export function zoomIn() {
     
     refreshCanvas();
     notifyViewUpdate();
+    notifyStateChanged();
     return true;
   }
   return false;
@@ -634,6 +752,7 @@ export function zoomOut() {
     
     refreshCanvas();
     notifyViewUpdate();
+    notifyStateChanged();
     return true;
   }
   return false;
@@ -653,6 +772,7 @@ export function setZoom(zoomLevel) {
     
     refreshCanvas();
     notifyViewUpdate();
+    notifyStateChanged();
     return true;
   }
   return false;
@@ -685,6 +805,7 @@ export function setPan(x, y) {
   }
   
   refreshCanvas();
+  notifyStateChanged();
 }
 
 export function addToPan(deltaX, deltaY) {
@@ -698,6 +819,7 @@ export function addToPan(deltaX, deltaY) {
   }
   
   refreshCanvas();
+  notifyStateChanged();
 }
 
 export function resetView() {
@@ -718,6 +840,7 @@ export function resetView() {
   
   refreshCanvas();
   notifyViewUpdate();
+  notifyStateChanged();
 }
 
 export function exportData() {
@@ -1217,6 +1340,7 @@ export function createModule(moduleName, moduleColor = '#455a64') {
   Object.keys(activeSystem).forEach(key => delete activeSystem[key]);
   activeNodes.length = 0;
   
+  notifyStateChanged();
   refreshCanvas();
   return moduleName;
 }
