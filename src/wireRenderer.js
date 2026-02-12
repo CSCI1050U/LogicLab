@@ -1,0 +1,265 @@
+// wireRenderer.js - Wire rendering, path computation, tree building, and branch dot logic
+
+import { getActiveWires, getActiveSystem, TRUTHTABLE, CANVAS_VIEW } from './sim.js';
+
+
+export function generateOrthogonalPath(x1, y1, x2, y2, midXOffset = 0) {
+  let midX = (x1 + x2) / 2 + midXOffset;
+  const midY = (y1 + y2) / 2;
+
+  const minMidX = Math.min(x1, x2) + 30;
+  const maxMidX = Math.max(x1, x2) - 30;
+  midX = Math.max(minMidX, Math.min(maxMidX, midX));
+
+  const dy = y2 - y1;
+  const s = dy > 0 ? 1 : (dy < 0 ? -1 : 1);
+  const verticalDistance = Math.abs(dy);
+  const radius = 15;
+  const rV = verticalDistance <= 1 ? 0 : Math.min(radius, verticalDistance / 2);
+  const rH = Math.min(Math.abs(midX - x1), Math.abs(x2 - midX));
+  const r = Math.min(rV, rH);
+
+  const startDir = midX > x1 ? 1 : -1;
+  const endDir = x2 > midX ? 1 : -1;
+  const path = `M ${x1} ${y1} L ${midX - startDir * r} ${y1} Q ${midX} ${y1} ${midX} ${y1 + s * r} L ${midX} ${y2 - s * r} Q ${midX} ${y2} ${midX + endDir * r} ${y2} L ${x2} ${y2}`;
+
+  // Build segments for parametric point-along-path calculations
+  const segments = [
+    { type: 'H', x1: x1, y1: y1, x2: midX, y2: y1 },           // horizontal out
+    { type: 'V', x1: midX, y1: y1, x2: midX, y2: y2 },          // vertical
+    { type: 'H', x1: midX, y1: y2, x2: x2, y2: y2 }             // horizontal in
+  ];
+
+  return { path, midX, midY, segments };
+}
+
+
+export function getOutputPortScreenPos(moduleKey, portIndex, system, truthTable, canvasView) {
+  const gate = system[moduleKey];
+  if (!gate) return null;
+  const outPorts = truthTable[gate.Truth]?.OUTPUT_PORTS || [];
+  const port = outPorts[portIndex];
+  if (!port) return null;
+
+  const gateScreenX = (gate.Position.x + canvasView.panX) * canvasView.zoom;
+  const gateScreenY = (gate.Position.y + canvasView.panY) * canvasView.zoom;
+  return {
+    x: gateScreenX + (port.x + 5) * canvasView.zoom,
+    y: gateScreenY + (port.y + 5) * canvasView.zoom
+  };
+}
+
+
+export function getInputPortScreenPos(moduleKey, portIndex, system, truthTable, canvasView) {
+  const gate = system[moduleKey];
+  if (!gate) return null;
+  const inPorts = truthTable[gate.Truth]?.INPUT_PORTS || [];
+  const port = inPorts[portIndex];
+  if (!port) return null;
+
+  const gateScreenX = (gate.Position.x + canvasView.panX) * canvasView.zoom;
+  const gateScreenY = (gate.Position.y + canvasView.panY) * canvasView.zoom;
+  return {
+    x: gateScreenX + (port.x + 5) * canvasView.zoom,
+    y: gateScreenY + (port.y + 5) * canvasView.zoom
+  };
+}
+
+
+function totalSegmentLength(segments) {
+  let total = 0;
+  for (const seg of segments) {
+    if (seg.type === 'H') {
+      total += Math.abs(seg.x2 - seg.x1);
+    } else {
+      total += Math.abs(seg.y2 - seg.y1);
+    }
+  }
+  return total;
+}
+
+
+export function pointAlongSegments(segments, t) {
+  const total = totalSegmentLength(segments);
+  if (total === 0) {
+    return { x: segments[0]?.x1 || 0, y: segments[0]?.y1 || 0 };
+  }
+
+  let targetDist = t * total;
+  for (const seg of segments) {
+    const len = seg.type === 'H' ? Math.abs(seg.x2 - seg.x1) : Math.abs(seg.y2 - seg.y1);
+    if (targetDist <= len) {
+      const frac = len === 0 ? 0 : targetDist / len;
+      return {
+        x: seg.x1 + (seg.x2 - seg.x1) * frac,
+        y: seg.y1 + (seg.y2 - seg.y1) * frac
+      };
+    }
+    targetDist -= len;
+  }
+
+  // Fallback: return end point
+  const last = segments[segments.length - 1];
+  return { x: last.x2, y: last.y2 };
+}
+
+/**
+ * Compute branch dots along a wire's path at regular intervals.
+ * Returns array of { x, y, t } where t is the parametric position.
+ * 
+ * @param {Array} segments - wire segments from generateOrthogonalPath
+ * @param {number} interval - pixel distance between dots
+ * @param {number} margin - min pixel distance from endpoints to skip dots
+ */
+export function computeBranchDots(segments, interval = 40, margin = 25) {
+  const total = totalSegmentLength(segments);
+  if (total < margin * 2 + interval) return [];
+
+  const dots = [];
+  let dist = margin;
+  while (dist < total - margin) {
+    const t = dist / total;
+    const pt = pointAlongSegments(segments, t);
+    dots.push({ x: pt.x, y: pt.y, t });
+    dist += interval;
+  }
+  return dots;
+}
+
+
+export function computeRenderedWire(wire, system, truthTable, canvasView, isHovered = false) {
+  const srcPos = getOutputPortScreenPos(wire.source.moduleKey, wire.source.portIndex, system, truthTable, canvasView);
+  const tgtPos = getInputPortScreenPos(wire.target.moduleKey, wire.target.portIndex, system, truthTable, canvasView);
+  if (!srcPos || !tgtPos) return null;
+
+  const srcGate = system[wire.source.moduleKey];
+  const color = srcGate && srcGate.State === 1 ? "#4caf50" : "#777";
+
+  // If this wire branches from a parent, the start point is the branch point on the parent
+  let x1 = srcPos.x;
+  let y1 = srcPos.y;
+
+  if (wire.parentWireId && wire.branchT !== null) {
+    const parentWireRendered = computeParentWireSegments(wire.parentWireId, system, truthTable, canvasView);
+    if (parentWireRendered) {
+      const branchPoint = pointAlongSegments(parentWireRendered.segments, wire.branchT);
+      x1 = branchPoint.x;
+      y1 = branchPoint.y;
+    }
+  }
+
+  const result = generateOrthogonalPath(x1, y1, tgtPos.x, tgtPos.y, wire.midXOffset || 0);
+  
+  const branchDots = isHovered ? computeBranchDots(result.segments) : [];
+
+  return {
+    wireId: wire.id,
+    path: result.path,
+    color,
+    midX: result.midX,
+    midY: result.midY,
+    segments: result.segments,
+    branchDots,
+    source: wire.source,
+    target: wire.target,
+    parentWireId: wire.parentWireId
+  };
+}
+
+
+function computeParentWireSegments(wireId, system, truthTable, canvasView) {
+  const wires = getActiveWires();
+  const wire = wires[wireId];
+  if (!wire) return null;
+
+  const srcPos = getOutputPortScreenPos(wire.source.moduleKey, wire.source.portIndex, system, truthTable, canvasView);
+  const tgtPos = getInputPortScreenPos(wire.target.moduleKey, wire.target.portIndex, system, truthTable, canvasView);
+  if (!srcPos || !tgtPos) return null;
+
+  let x1 = srcPos.x;
+  let y1 = srcPos.y;
+
+  // Recursively resolve if this wire also has a parent
+  if (wire.parentWireId && wire.branchT !== null) {
+    const grandparent = computeParentWireSegments(wire.parentWireId, system, truthTable, canvasView);
+    if (grandparent) {
+      const bp = pointAlongSegments(grandparent.segments, wire.branchT);
+      x1 = bp.x;
+      y1 = bp.y;
+    }
+  }
+
+  const result = generateOrthogonalPath(x1, y1, tgtPos.x, tgtPos.y, wire.midXOffset || 0);
+  return { segments: result.segments, midX: result.midX, midY: result.midY };
+}
+
+/**
+ * Get all rendered wires for the active tab.
+ * Returns an array of rendered wire objects, sorted so parent wires come before children.
+ * 
+ * @param {string|null} hoveredWireId - the wire currently hovered (to show branch dots)
+ */
+export function getAllRenderedWires(hoveredWireId = null) {
+  const wires = getActiveWires();
+  const system = getActiveSystem();
+  const truthTable = TRUTHTABLE;
+  const canvasView = CANVAS_VIEW;
+
+  // Sort: root wires first, then children
+  const wireList = Object.values(wires);
+  wireList.sort((a, b) => {
+    const aIsRoot = a.parentWireId === null ? 0 : 1;
+    const bIsRoot = b.parentWireId === null ? 0 : 1;
+    return aIsRoot - bIsRoot;
+  });
+
+  const rendered = [];
+  for (const wire of wireList) {
+    const isHovered = wire.id === hoveredWireId;
+    const rw = computeRenderedWire(wire, system, truthTable, canvasView, isHovered);
+    if (rw) {
+      rendered.push(rw);
+    }
+  }
+  return rendered;
+}
+
+
+export function findNearestT(wireId, screenX, screenY) {
+  const wires = getActiveWires();
+  const wire = wires[wireId];
+  if (!wire) return 0.5;
+
+  const system = getActiveSystem();
+  const truthTable = TRUTHTABLE;
+  const canvasView = CANVAS_VIEW;
+
+  const rendered = computeRenderedWire(wire, system, truthTable, canvasView, false);
+  if (!rendered) return 0.5;
+
+  const total = totalSegmentLength(rendered.segments);
+  if (total === 0) return 0.5;
+
+  // Sample along the wire to find the closest point
+  let bestT = 0.5;
+  let bestDist = Infinity;
+  const steps = 100;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const pt = pointAlongSegments(rendered.segments, t);
+    const dx = pt.x - screenX;
+    const dy = pt.y - screenY;
+    const dist = dx * dx + dy * dy;
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestT = t;
+    }
+  }
+  return bestT;
+}
+
+
+export function getPreviewPath(startX, startY, endX, endY) {
+  const result = generateOrthogonalPath(startX, startY, endX, endY, 0);
+  return result.path;
+}

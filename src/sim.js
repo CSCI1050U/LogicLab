@@ -341,6 +341,10 @@ export function loadFromLocalStorage() {
       TABS.activeTabId = data.tabs.activeTabId || null;
       TABS.nextTabId = data.tabs.nextTabId || 1;
       
+      // Migrate all loaded tabs to wire model if needed
+      for (const tabId of Object.keys(TABS.tabs)) {
+        migrateToWireModel(TABS.tabs[tabId]);
+      }
 
       if (Object.keys(TABS.tabs).length === 0) {
         createTab();
@@ -354,6 +358,7 @@ export function loadFromLocalStorage() {
     notifyTabUpdate();
     notifyModuleUpdate();
     notifyViewUpdate();
+    syncWiresToModules();
     refreshCanvas();
     
     saveToLocalStorage();
@@ -396,6 +401,195 @@ export function getActiveSystem() {
 export function getActiveCurrentNodes() {
   if (!TABS.activeTabId || !TABS.tabs[TABS.activeTabId]) return [];
   return TABS.tabs[TABS.activeTabId].CURRENT_NODES;
+}
+
+export function getActiveWires() {
+  if (!TABS.activeTabId || !TABS.tabs[TABS.activeTabId]) return {};
+  if (!TABS.tabs[TABS.activeTabId].WIRES) {
+    TABS.tabs[TABS.activeTabId].WIRES = {};
+  }
+  return TABS.tabs[TABS.activeTabId].WIRES;
+}
+
+export function getActiveNextWireId() {
+  if (!TABS.activeTabId || !TABS.tabs[TABS.activeTabId]) return 1;
+  if (!TABS.tabs[TABS.activeTabId].nextWireId) {
+    TABS.tabs[TABS.activeTabId].nextWireId = 1;
+  }
+  return TABS.tabs[TABS.activeTabId].nextWireId;
+}
+
+// --- Wire CRUD functions ---
+
+export function createWire(sourceKey, sourcePort, targetKey, targetPort, parentWireId = null, branchT = null) {
+  const wires = getActiveWires();
+  const activeTab = TABS.tabs[TABS.activeTabId];
+  if (!activeTab.nextWireId) activeTab.nextWireId = 1;
+  
+  const wireId = `w_${activeTab.nextWireId++}`;
+  wires[wireId] = {
+    id: wireId,
+    source: { moduleKey: sourceKey, portIndex: sourcePort },
+    target: { moduleKey: targetKey, portIndex: targetPort },
+    parentWireId: parentWireId,
+    branchT: branchT,
+    midXOffset: 0
+  };
+  
+  // Sync to module Inputs/Outputs for backward compatibility with simulation
+  syncWiresToModules();
+  
+  markEditTabAsModified();
+  notifyStateChanged();
+  return wireId;
+}
+
+export function deleteWire(wireId) {
+  const wires = getActiveWires();
+  if (!wires[wireId]) return false;
+  
+  // Reparent children: any wire that branched from this wire becomes a root wire
+  for (const [id, wire] of Object.entries(wires)) {
+    if (wire.parentWireId === wireId) {
+      wire.parentWireId = null;
+      wire.branchT = null;
+    }
+  }
+  
+  delete wires[wireId];
+  
+  // Sync to module Inputs/Outputs for backward compatibility
+  syncWiresToModules();
+  
+  markEditTabAsModified();
+  notifyStateChanged();
+  return true;
+}
+
+export function getWiresFromPort(moduleKey, portIndex) {
+  const wires = getActiveWires();
+  return Object.values(wires).filter(
+    w => w.source.moduleKey === moduleKey && w.source.portIndex === portIndex
+  );
+}
+
+export function getWiresToPort(moduleKey, portIndex) {
+  const wires = getActiveWires();
+  return Object.values(wires).filter(
+    w => w.target.moduleKey === moduleKey && w.target.portIndex === portIndex
+  );
+}
+
+export function getWireById(wireId) {
+  const wires = getActiveWires();
+  return wires[wireId] || null;
+}
+
+export function getWiresForModule(moduleKey) {
+  const wires = getActiveWires();
+  return Object.values(wires).filter(
+    w => w.source.moduleKey === moduleKey || w.target.moduleKey === moduleKey
+  );
+}
+
+export function deleteWiresForModule(moduleKey) {
+  const wires = getActiveWires();
+  const toDelete = Object.keys(wires).filter(
+    id => wires[id].source.moduleKey === moduleKey || wires[id].target.moduleKey === moduleKey
+  );
+  for (const id of toDelete) {
+    // Reparent children before deleting
+    for (const [otherId, wire] of Object.entries(wires)) {
+      if (wire.parentWireId === id) {
+        wire.parentWireId = null;
+        wire.branchT = null;
+      }
+    }
+    delete wires[id];
+  }
+}
+
+export function updateWireMidXOffset(wireId, offset) {
+  const wires = getActiveWires();
+  if (wires[wireId]) {
+    wires[wireId].midXOffset = offset;
+  }
+}
+
+// Rebuild module Inputs/Outputs arrays from WIRES store
+// This keeps the simulation engine working without changes
+export function syncWiresToModules() {
+  const activeSystem = getActiveSystem();
+  const wires = getActiveWires();
+  
+  // Clear all Inputs/Outputs
+  for (const key in activeSystem) {
+    activeSystem[key].Inputs = [];
+    activeSystem[key].Outputs = [];
+  }
+  
+  // Rebuild from wires
+  for (const [wireId, wire] of Object.entries(wires)) {
+    const srcModule = activeSystem[wire.source.moduleKey];
+    const tgtModule = activeSystem[wire.target.moduleKey];
+    if (!srcModule || !tgtModule) continue;
+    
+    srcModule.Outputs.push({
+      key: wire.target.moduleKey,
+      port: wire.target.portIndex,
+      fromPort: wire.source.portIndex,
+      midXOffset: wire.midXOffset || 0,
+      wireId: wireId
+    });
+    
+    tgtModule.Inputs.push({
+      key: wire.source.moduleKey,
+      port: wire.source.portIndex,
+      toPort: wire.target.portIndex,
+      wireId: wireId
+    });
+  }
+}
+
+// Migrate old module-embedded connections to WIRES store
+export function migrateToWireModel(tabData) {
+  if (tabData.WIRES && Object.keys(tabData.WIRES).length > 0) {
+    return; // Already migrated
+  }
+  
+  if (!tabData.WIRES) tabData.WIRES = {};
+  if (!tabData.nextWireId) tabData.nextWireId = 1;
+  
+  const system = tabData.SYSTEM;
+  if (!system) return;
+  
+  // Track wires we've already created to avoid duplicates
+  // (since each connection appears in both source.Outputs and target.Inputs)
+  const created = new Set();
+  
+  for (const [key, module] of Object.entries(system)) {
+    if (!Array.isArray(module.Outputs)) continue;
+    for (const conn of module.Outputs) {
+      const targetKey = typeof conn === 'string' ? conn : conn.key;
+      const targetPort = typeof conn === 'string' ? 0 : (conn.port || 0);
+      const sourcePort = typeof conn === 'string' ? 0 : (conn.fromPort || 0);
+      const midXOffset = conn.midXOffset || 0;
+      
+      const sig = `${key}:${sourcePort}->${targetKey}:${targetPort}`;
+      if (created.has(sig)) continue;
+      created.add(sig);
+      
+      const wireId = `w_${tabData.nextWireId++}`;
+      tabData.WIRES[wireId] = {
+        id: wireId,
+        source: { moduleKey: key, portIndex: sourcePort },
+        target: { moduleKey: targetKey, portIndex: targetPort },
+        parentWireId: null,
+        branchT: null,
+        midXOffset: midXOffset
+      };
+    }
+  }
 }
 
 // function generated with help from GPT-5
@@ -459,6 +653,8 @@ export function createTab(name = null) {
     name: tabName,
     SYSTEM: {},
     CURRENT_NODES: [],
+    WIRES: {},
+    nextWireId: 1,
     isEditTab: false,
     viewState: {
       zoom: 1.0,
@@ -489,10 +685,18 @@ export function createEditTab(moduleName) {
   // Deep copy the subsystem for editing
   const subsystemCopy = JSON.parse(JSON.stringify(TRUTHTABLE[moduleName].Subsystem));
   
+  // Load saved wires if available, otherwise will migrate from module connections
+  const savedWires = TRUTHTABLE[moduleName].SubsystemWires 
+    ? JSON.parse(JSON.stringify(TRUTHTABLE[moduleName].SubsystemWires)) 
+    : {};
+  const savedNextWireId = TRUTHTABLE[moduleName].SubsystemNextWireId || 1;
+  
   TABS.tabs[tabId] = {
     name: tabName,
     SYSTEM: subsystemCopy,
     CURRENT_NODES: [],
+    WIRES: savedWires,
+    nextWireId: savedNextWireId,
     isEditTab: true,
     originalModuleName: moduleName,
     hasUnsavedChanges: false,
@@ -504,7 +708,13 @@ export function createEditTab(moduleName) {
     }
   };
   
+  // Migrate old-style module connections to wire model if WIRES is empty
+  migrateToWireModel(TABS.tabs[tabId]);
+  
   TABS.activeTabId = tabId;
+  
+  // Sync wires to module Inputs/Outputs for the newly active tab
+  syncWiresToModules();
   
   refreshCanvas();
   notifyTabUpdate();
@@ -530,6 +740,9 @@ export function switchTab(tabId) {
   }
   
   TABS.activeTabId = tabId;
+  
+  // Sync wires to module Inputs/Outputs for the newly active tab
+  syncWiresToModules();
   
   // Restore view state for new active tab
   if (TABS.tabs[tabId].viewState) {
@@ -612,6 +825,10 @@ export function saveEditTab() {
 
   
   TRUTHTABLE[moduleName].Subsystem = JSON.parse(JSON.stringify(activeTab.SYSTEM));
+  
+  // Also save wires data for the subsystem
+  TRUTHTABLE[moduleName].SubsystemWires = JSON.parse(JSON.stringify(activeTab.WIRES || {}));
+  TRUTHTABLE[moduleName].SubsystemNextWireId = activeTab.nextWireId || 1;
   
   activeTab.hasUnsavedChanges = false;
   
@@ -930,6 +1147,8 @@ export function importData(file) {
             name: tabData.name || 'Imported Tab',
             SYSTEM: JSON.parse(JSON.stringify(tabData.SYSTEM || {})), // Deep clone
             CURRENT_NODES: [...(tabData.CURRENT_NODES || [])], // Clone array
+            WIRES: JSON.parse(JSON.stringify(tabData.WIRES || {})), // Deep clone wires
+            nextWireId: tabData.nextWireId || 1,
             isEditTab: tabData.isEditTab || false,
             originalModuleName: tabData.originalModuleName,
             hasUnsavedChanges: false, // Reset unsaved changes flag
@@ -940,6 +1159,9 @@ export function importData(file) {
               currentZoomIndex: 3
             }
           };
+          
+          // Migrate old-style connections to wire model if needed
+          migrateToWireModel(TABS.tabs[newTabId]);
           
           importedTabIds.push(newTabId);
           
@@ -980,6 +1202,7 @@ export function importData(file) {
       notifyTabUpdate();
       notifyModuleUpdate();
       notifyViewUpdate();
+      syncWiresToModules();
       refreshCanvas();
       
       console.log('Import completed successfully');
@@ -1243,6 +1466,8 @@ export function createModule(moduleName, moduleColor = '#455a64') {
   outputGates.sort((a, b) => activeSystem[a].Position.y - activeSystem[b].Position.y);
 
   const subsystemStructure = JSON.parse(JSON.stringify(activeSystem));
+  const subsystemWires = JSON.parse(JSON.stringify(getActiveWires()));
+  const subsystemNextWireId = TABS.tabs[TABS.activeTabId]?.nextWireId || 1;
   const numInputs = inputGates.length;
   const numOutputs = outputGates.length;
   
@@ -1313,6 +1538,8 @@ export function createModule(moduleName, moduleColor = '#455a64') {
   const newModuleDefinition = {
     "Logic": logic,
     "Subsystem": subsystemStructure,
+    "SubsystemWires": subsystemWires,
+    "SubsystemNextWireId": subsystemNextWireId,
     "InputNodes": inputGates,
     "OutputNodes": outputGates,
     "Graphic": graphic,
@@ -1340,6 +1567,10 @@ export function createModule(moduleName, moduleColor = '#455a64') {
   Object.keys(activeSystem).forEach(key => delete activeSystem[key]);
   activeNodes.length = 0;
   
+  // Clear wires for the active tab
+  const activeWires = getActiveWires();
+  Object.keys(activeWires).forEach(key => delete activeWires[key]);
+  
   notifyStateChanged();
   refreshCanvas();
   return moduleName;
@@ -1361,21 +1592,23 @@ export function deleteModuleAndConnections(keyToDelete) {
 
   activeSystem[keyToDelete].State = null;
 
+  // Find downstream modules before deleting wires
+  const downstreamKeys = [];
   for (const output of activeSystem[keyToDelete].Outputs) {
-    resolve_node(output.key);
-    activeNodes.push(output.key);
-    console.log("Added to current nodes after deletion:", activeNodes);
+    downstreamKeys.push(output.key);
   }
 
-  for (const [otherKey, gate] of Object.entries(activeSystem)) {
-    if (otherKey === keyToDelete) continue;
-
-    if (Array.isArray(gate.Inputs)) {
-      gate.Inputs = gate.Inputs.filter(conn => conn.key !== keyToDelete);
-    }
-
-    if (Array.isArray(gate.Outputs)) {
-      gate.Outputs = gate.Outputs.filter(conn => conn.key !== keyToDelete);
+  // Delete all wires connected to this module
+  deleteWiresForModule(keyToDelete);
+  
+  // Sync module Inputs/Outputs from the updated WIRES store
+  syncWiresToModules();
+  
+  // Re-resolve downstream modules and add to current nodes
+  for (const key of downstreamKeys) {
+    if (activeSystem[key]) {
+      resolve_node(key);
+      activeNodes.push(key);
     }
   }
 

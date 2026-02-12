@@ -79,44 +79,59 @@
       
       <svg class="wires-layer" width="100%" height="100%">
         <g
-          v-for="(path, i) in getAllConnections()"
-          :key="'path-' + i"
+          v-for="wire in getRenderedWires()"
+          :key="'wire-' + wire.wireId"
           class="wire-group"
         >
           <path
-            :d="path.d"
-            :stroke="path.color"
+            :d="wire.path"
+            :stroke="wire.color"
             stroke-width="2"
             fill="none"
             stroke-linecap="round"
             stroke-linejoin="round"
           />
           <path
-            :d="path.d"
+            :d="wire.path"
             stroke="transparent"
             stroke-width="12"
             fill="none"
             :style="{ 'pointer-events': 'stroke' }"
-            @mouseenter="selectedWireIndex = i"
-            @mouseleave="selectedWireIndex = null"
+            @mouseenter="onWireHover(wire.wireId)"
+            @mouseleave="onWireLeave(wire.wireId)"
           />
+          <!-- Midpoint control dot -->
           <circle
-            v-if="selectedWireIndex === i"
-            :cx="path.midX"
-            :cy="path.midY"
+            v-if="wireState.hoveredWireId === wire.wireId"
+            :cx="wire.midX"
+            :cy="wire.midY"
             r="6"
             fill="#4caf50"
             stroke="#2e7d32"
             stroke-width="1"
             class="midpoint-control"
-            @mouseenter="selectedWireIndex = i"
-            @mouseleave="selectedWireIndex = null"
-            @pointerdown.stop="startMidpointDrag(i, $event)"
+            @mouseenter="onWireHover(wire.wireId)"
+            @mouseleave="onWireLeave(wire.wireId)"
+            @pointerdown.stop="onMidpointDrag(wire.wireId, $event)"
+          />
+          <!-- Branch dots -->
+          <circle
+            v-for="(dot, di) in wire.branchDots"
+            :key="'dot-' + di"
+            :cx="dot.x"
+            :cy="dot.y"
+            r="5"
+            fill="#4caf50"
+            stroke="#2e7d32"
+            stroke-width="1"
+            class="branch-dot"
+            @mouseenter="onWireHover(wire.wireId)"
+            @pointerdown.stop="onBranchDrag(wire.wireId, dot.t, $event)"
           />
         </g>
         <path
-          v-if="draggingWire"
-          :d="getPreviewWirePath()"
+          v-if="wireState.draggingWire"
+          :d="computePreviewPath()"
           stroke="#4caf50"
           stroke-width="2"
           fill="none"
@@ -142,7 +157,7 @@
           :key="'in-' + index"
           class="port input-port"
           @pointerdown.stop
-          @pointerup.stop="handleWireDrop(key, index, $event)"
+          @pointerup.stop="onWireDrop(key, index, $event)"
           :style="{ left: port.x + 'px', top: port.y + 'px' }"
         ></div>
 
@@ -150,7 +165,7 @@
           v-for="(port, index) in getOutputPorts(module)"
           :key="'out-' + index"
           class="port output-port"
-          @pointerdown.stop="startWireDrag(key, index, $event)"
+          @pointerdown.stop="onPortDrag(key, index, $event)"
           :style="{ left: port.x + 'px', top: port.y + 'px' }"
         ></div>
       </div>
@@ -184,8 +199,24 @@ import {
   importData,
   refreshCanvas,
   resolve_node,
-  CURRENT_NODES
+  CURRENT_NODES,
+  syncWiresToModules
 } from "../sim.js";
+import { getAllRenderedWires } from "../wireRenderer.js";
+import {
+  createWireInteractionState,
+  startWireDrag as wiStartWireDrag,
+  startBranchDrag as wiStartBranchDrag,
+  moveWirePreview as wiMoveWirePreview,
+  cancelWireDrag as wiCancelWireDrag,
+  handleWireDrop as wiHandleWireDrop,
+  getPreviewWirePath as wiGetPreviewWirePath,
+  startMidpointDrag as wiStartMidpointDrag,
+  moveMidpoint as wiMoveMidpoint,
+  stopMidpointDrag as wiStopMidpointDrag,
+  setHoveredWire,
+  clearHoveredWire
+} from "../wireInteraction.js";
 
 export default {
   name: "CanvasArea",
@@ -199,10 +230,7 @@ export default {
       panY: CANVAS_VIEW.panY,
       activeKey: null,
       offset: { x: 0, y: 0 },
-      draggingWire: null,
-      dragEndPoint: { x: 0, y: 0 },
-      selectedWireIndex: null,
-      draggingMidpoint: null,
+      wireState: createWireInteractionState(),
       isOverTrash: false,
       tabs: [],
       renamingTab: null,
@@ -255,6 +283,10 @@ export default {
     window.removeEventListener('keydown', this.handleKeydown);
   },
   methods: {
+    getRenderedWires() {
+      return getAllRenderedWires(this.wireState.hoveredWireId);
+    },
+
     updateCanvasView() {
       this.zoom = CANVAS_VIEW.zoom;
       this.panX = CANVAS_VIEW.panX;
@@ -355,7 +387,7 @@ export default {
 
     startMove(key, e) {
       // Don't start module move if we're already dragging a wire
-      if (this.draggingWire) return;
+      if (this.wireState.draggingWire) return;
       
       e.preventDefault();
       const rect = this.$refs.canvas.getBoundingClientRect();
@@ -437,83 +469,83 @@ export default {
 
     moduleSelected(key, e) {
       this.$emit("moduleSelected", key);
-      this.selectedWireIndex = null;
+      this.wireState.hoveredWireId = null;
     },
 
-    startMidpointDrag(wireIndex, e) {
-      this.draggingMidpoint = { 
-        wireIndex, 
-        startX: e.clientX, 
-        hasMoved: false,
-        moveHandler: this.moveMidpoint.bind(this),
-        stopHandler: this.stopMidpointDrag.bind(this)
+    // --- Wire interaction methods (delegated to wireInteraction.js) ---
+
+    onPortDrag(fromKey, fromPort, e) {
+      wiStartWireDrag(this.wireState, fromKey, fromPort, e, this.$refs.canvas);
+      this._wirePreviewMoveHandler = (evt) => {
+        wiMoveWirePreview(this.wireState, evt, this.$refs.canvas);
+        this.$forceUpdate();
       };
-      window.addEventListener("pointermove", this.draggingMidpoint.moveHandler);
-      window.addEventListener("pointerup", this.draggingMidpoint.stopHandler);
-    },
-
-    moveMidpoint(e) {
-      if (!this.draggingMidpoint) return;
-      const deltaX = e.clientX - this.draggingMidpoint.startX;
-      
-      // Only start dragging if pointer has moved at least 3 pixels
-      if (!this.draggingMidpoint.hasMoved && Math.abs(deltaX) < 3) return;
-      
-      this.draggingMidpoint.hasMoved = true;
-      const mapping = this.getConnectionAtIndex(this.draggingMidpoint.wireIndex);
-      if (mapping && typeof mapping.connection === 'object') {
-        mapping.connection.midXOffset = (mapping.connection.midXOffset || 0) + deltaX;
-      }
-      this.draggingMidpoint.startX = e.clientX;
-      this.$forceUpdate();
-    },
-
-    stopMidpointDrag() {
-      if (!this.draggingMidpoint) return;
-      window.removeEventListener("pointermove", this.draggingMidpoint.moveHandler);
-      window.removeEventListener("pointerup", this.draggingMidpoint.stopHandler);
-      this.draggingMidpoint = null;
-      markEditTabAsModified();
-    },
-
-    getConnectionAtIndex(index) {
-      let count = 0;
-      for (const [key, gate] of Object.entries(this.SYSTEM)) {
-        if (!gate.Outputs) continue;
-        for (let ci = 0; ci < gate.Outputs.length; ci++) {
-          if (count === index) {
-            return { gateKey: key, connIndex: ci, connection: gate.Outputs[ci] };
-          }
-          count++;
-        }
-      }
-      return null;
-    },
-
-    startWireDrag(fromKey, fromPort, e) {
-      this.draggingWire = { fromKey, fromPort };
-      const rect = this.$refs.canvas.getBoundingClientRect();
-      const localX = e.clientX - rect.left;
-      const localY = e.clientY - rect.top;
-      this.dragEndPoint = { x: localX, y: localY };
-
-      this._wirePreviewMoveHandler = (evt) => this.moveWirePreview(evt);
-      this._wirePreviewUpHandler = () => this.cancelWireDrag();
+      this._wirePreviewUpHandler = () => {
+        wiCancelWireDrag(this.wireState);
+        this._cleanupWireListeners();
+        this.$forceUpdate();
+      };
       window.addEventListener("pointermove", this._wirePreviewMoveHandler);
       window.addEventListener("pointerup", this._wirePreviewUpHandler);
     },
 
-    moveWirePreview(e) {
-      if (!this.draggingWire) return;
-      const rect = this.$refs.canvas.getBoundingClientRect();
-      const localX = e.clientX - rect.left;
-      const localY = e.clientY - rect.top;
-      this.dragEndPoint = { x: localX, y: localY };
+    onBranchDrag(parentWireId, branchT, e) {
+      wiStartBranchDrag(this.wireState, parentWireId, branchT, e, this.$refs.canvas);
+      this._wirePreviewMoveHandler = (evt) => {
+        wiMoveWirePreview(this.wireState, evt, this.$refs.canvas);
+        this.$forceUpdate();
+      };
+      this._wirePreviewUpHandler = () => {
+        wiCancelWireDrag(this.wireState);
+        this._cleanupWireListeners();
+        this.$forceUpdate();
+      };
+      window.addEventListener("pointermove", this._wirePreviewMoveHandler);
+      window.addEventListener("pointerup", this._wirePreviewUpHandler);
+    },
+
+    onWireDrop(toKey, toPort, e) {
+      if (!this.wireState.draggingWire) return;
+      wiHandleWireDrop(this.wireState, toKey, toPort);
+      this._cleanupWireListeners();
       this.$forceUpdate();
     },
 
-    cancelWireDrag() {
-      this.draggingWire = null;
+    computePreviewPath() {
+      return wiGetPreviewWirePath(this.wireState);
+    },
+
+    onWireHover(wireId) {
+      setHoveredWire(this.wireState, wireId);
+      this.$forceUpdate();
+    },
+
+    onWireLeave(wireId) {
+      // Only clear if we're not dragging the midpoint of this wire
+      if (this.wireState.draggingMidpoint && this.wireState.draggingMidpoint.wireId === wireId) return;
+      clearHoveredWire(this.wireState);
+      this.$forceUpdate();
+    },
+
+    onMidpointDrag(wireId, e) {
+      wiStartMidpointDrag(this.wireState, wireId, e);
+      this._midpointMoveHandler = (evt) => {
+        wiMoveMidpoint(this.wireState, evt);
+        this.$forceUpdate();
+      };
+      this._midpointStopHandler = () => {
+        wiStopMidpointDrag(this.wireState);
+        window.removeEventListener("pointermove", this._midpointMoveHandler);
+        window.removeEventListener("pointerup", this._midpointStopHandler);
+        this._midpointMoveHandler = null;
+        this._midpointStopHandler = null;
+        this.$forceUpdate();
+      };
+      window.addEventListener("pointermove", this._midpointMoveHandler);
+      window.addEventListener("pointerup", this._midpointStopHandler);
+    },
+
+    _cleanupWireListeners() {
       if (this._wirePreviewMoveHandler) {
         window.removeEventListener("pointermove", this._wirePreviewMoveHandler);
         this._wirePreviewMoveHandler = null;
@@ -522,86 +554,6 @@ export default {
         window.removeEventListener("pointerup", this._wirePreviewUpHandler);
         this._wirePreviewUpHandler = null;
       }
-      this.$forceUpdate();
-    },
-
-    handleWireDrop(toKey, toPort, e) {
-      if (!this.draggingWire) return;
-      
-      const { fromKey, fromPort } = this.draggingWire;
-      if (fromKey === toKey) {
-        this.cancelWireDrag();
-        return;
-      }
-
-      const fromGate = this.SYSTEM[fromKey];
-      const toGate = this.SYSTEM[toKey];
-
-      if (!fromGate.Outputs) fromGate.Outputs = [];
-      fromGate.Outputs.push({ key: toKey, port: toPort, fromPort });
-
-      if (!toGate.Inputs) toGate.Inputs = [];
-      toGate.Inputs.push({ key: fromKey, port: fromPort, toPort });
-
-      // Resolve the target gate immediately to update its state
-      resolve_node(toKey);
-      
-      // Add the target gate to CURRENT_NODES if not already there
-      if (!CURRENT_NODES.includes(toKey)) {
-        CURRENT_NODES.push(toKey);
-      }
-
-      this.cancelWireDrag();
-      markEditTabAsModified();
-      this.$forceUpdate();
-    },
-
-    getPreviewWirePath() {
-      if (!this.draggingWire) return "";
-      
-      const fromKey = this.draggingWire.fromKey;
-      const fromPort = this.draggingWire.fromPort;
-      const gate = this.SYSTEM[fromKey];
-      
-      if (!gate) return "";
-      
-      const outPorts = this.getOutputPorts(gate);
-      const outPort = outPorts[fromPort];
-      if (!outPort) return "";
-      
-      const gateScreenX = (gate.Position.x + this.CANVAS_VIEW.panX) * this.CANVAS_VIEW.zoom;
-      const gateScreenY = (gate.Position.y + this.CANVAS_VIEW.panY) * this.CANVAS_VIEW.zoom;
-      
-      const x1 = gateScreenX + (outPort.x + 5) * this.CANVAS_VIEW.zoom;
-      const y1 = gateScreenY + (outPort.y + 5) * this.CANVAS_VIEW.zoom;
-      const x2 = this.dragEndPoint.x;
-      const y2 = this.dragEndPoint.y;
-      
-      const result = this.generateOrthogonalPath(x1, y1, x2, y2);
-      return result.path;
-    },
-
-    // Claude AI assisted in generating this function
-    generateOrthogonalPath(x1, y1, x2, y2, midXOffset = 0) {
-      let midX = (x1 + x2) / 2 + midXOffset;
-      const midY = (y1 + y2) / 2;
-
-      const minMidX = Math.min(x1, x2) + 30;
-      const maxMidX = Math.max(x1, x2) - 30;
-      midX = Math.max(minMidX, Math.min(maxMidX, midX));
-
-      const dy = y2 - y1;
-      const s = dy > 0 ? 1 : (dy < 0 ? -1 : 1); 
-      const verticalDistance = Math.abs(dy);
-      const radius = 15;
-      const rV = verticalDistance <= 1 ? 0 : Math.min(radius, verticalDistance / 2);
-      const rH = Math.min(Math.abs(midX - x1), Math.abs(x2 - midX));
-      const r = Math.min(rV, rH);
-
-      const startDir = midX > x1 ? 1 : -1;
-      const endDir = x2 > midX ? 1 : -1;
-      const path = `M ${x1} ${y1} L ${midX - startDir * r} ${y1} Q ${midX} ${y1} ${midX} ${y1 + s * r} L ${midX} ${y2 - s * r} Q ${midX} ${y2} ${midX + endDir * r} ${y2} L ${x2} ${y2}`;
-      return { path, midX, midY };
     },
 
     getModuleStyle(module) {
@@ -622,41 +574,6 @@ export default {
 
     getOutputPorts(module) {
       return this.TRUTHTABLE[module.Truth]?.OUTPUT_PORTS || [];
-    },
-
-    getAllConnections() {
-      const lines = [];
-      for (const [key, gate] of Object.entries(this.SYSTEM)) {
-        if (!gate.Outputs) continue;
-        for (const connection of gate.Outputs) {
-          const targetKey = typeof connection === "string" ? connection : connection.key;
-          const target = this.SYSTEM[targetKey];
-          if (!target) continue;
-
-          const outPortIndex = typeof connection === "string" ? 0 : (connection.fromPort || 0);
-          const inPortIndex = typeof connection === "string" ? 0 : (connection.port || 0);
-
-          const outPort = this.getOutputPorts(gate)[outPortIndex];
-          const inPort = this.getInputPorts(target)[inPortIndex];
-          if (!outPort || !inPort) continue;
-
-          const gateScreenX = (gate.Position.x + this.CANVAS_VIEW.panX) * this.CANVAS_VIEW.zoom;
-          const gateScreenY = (gate.Position.y + this.CANVAS_VIEW.panY) * this.CANVAS_VIEW.zoom;
-          const targetScreenX = (target.Position.x + this.CANVAS_VIEW.panX) * this.CANVAS_VIEW.zoom;
-          const targetScreenY = (target.Position.y + this.CANVAS_VIEW.panY) * this.CANVAS_VIEW.zoom;
-          
-          const x1 = gateScreenX + (outPort.x + 5) * this.CANVAS_VIEW.zoom;
-          const y1 = gateScreenY + (outPort.y + 5) * this.CANVAS_VIEW.zoom;
-          const x2 = targetScreenX + (inPort.x + 5) * this.CANVAS_VIEW.zoom;
-          const y2 = targetScreenY + (inPort.y + 5) * this.CANVAS_VIEW.zoom;
-          const color = gate.State === 1 ? "#4caf50" : "#777";
-          
-          const midXOffset = connection.midXOffset || 0;
-          const result = this.generateOrthogonalPath(x1, y1, x2, y2, midXOffset);
-          lines.push({ d: result.path, color, midX: result.midX, midY: result.midY });
-        }
-      }
-      return lines;
     },
 
     getModuleGraphic(module) {
@@ -691,7 +608,7 @@ export default {
     },
 
     startCanvasPan(e) {
-      if (this.activeKey || this.draggingWire || this.draggingMidpoint) {
+      if (this.activeKey || this.wireState.draggingWire || this.wireState.draggingMidpoint) {
         return;
       }
       
@@ -701,7 +618,8 @@ export default {
       if (target.closest('.module') || 
           target.closest('.port') || 
           target.closest('.wire-group') ||
-          target.closest('.midpoint-control')) {
+          target.closest('.midpoint-control') ||
+          target.closest('.branch-dot')) {
         return;
       }
       
@@ -1014,6 +932,19 @@ export default {
 .midpoint-control:hover {
   r: 8;
   cursor: pointer;
+}
+
+.branch-dot {
+  cursor: pointer;
+  transition: all 0.15s ease;
+  pointer-events: auto;
+  opacity: 0.8;
+}
+
+.branch-dot:hover {
+  r: 7;
+  opacity: 1;
+  cursor: crosshair;
 }
 
 .input-port {
