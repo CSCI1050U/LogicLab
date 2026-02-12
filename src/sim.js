@@ -516,6 +516,13 @@ export function updateWireMidXOffset(wireId, offset) {
   }
 }
 
+export function updateWireBranchT(wireId, newT) {
+  const wires = getActiveWires();
+  if (wires[wireId]) {
+    wires[wireId].branchT = newT;
+  }
+}
+
 // Rebuild module Inputs/Outputs arrays from WIRES store
 // This keeps the simulation engine working without changes
 export function syncWiresToModules() {

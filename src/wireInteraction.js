@@ -4,7 +4,9 @@ import {
   createWire, 
   deleteWire, 
   getWireById, 
+  getWiresToPort,
   updateWireMidXOffset,
+  updateWireBranchT,
   getActiveWires,
   getActiveSystem,
   TRUTHTABLE,
@@ -29,7 +31,9 @@ export function createWireInteractionState() {
     draggingWire: null,       // { fromKey, fromPort, parentWireId?, branchT? }
     dragEndPoint: { x: 0, y: 0 },
     hoveredWireId: null,
+    hoverMousePos: null,      // { x, y } screen coords of mouse over hovered wire
     draggingMidpoint: null,   // { wireId, startX, hasMoved }
+    draggingStem: null,        // { childWireId, parentWireId }
     selectedWireIndex: null,  // (legacy, replaced by hoveredWireId)
   };
 }
@@ -64,6 +68,35 @@ export function startBranchDrag(state, parentWireId, branchT, event, canvasEl) {
 }
 
 
+export function startDetachDrag(state, moduleKey, portIndex, event, canvasEl) {
+  const wires = getWiresToPort(moduleKey, portIndex);
+  if (wires.length === 0) return false;
+
+  // Take the first wire connected to this input port
+  const wire = wires[0];
+
+  // Store the drag info from the wire's source
+  state.draggingWire = {
+    fromKey: wire.source.moduleKey,
+    fromPort: wire.source.portIndex,
+    parentWireId: wire.parentWireId || null,
+    branchT: wire.branchT !== undefined ? wire.branchT : null,
+    detachedFrom: { moduleKey, portIndex }
+  };
+
+  const rect = canvasEl.getBoundingClientRect();
+  state.dragEndPoint = {
+    x: event.clientX - rect.left,
+    y: event.clientY - rect.top
+  };
+
+  // Delete the wire now — it will be recreated on successful drop
+  deleteWire(wire.id);
+
+  return true;
+}
+
+
 export function moveWirePreview(state, event, canvasEl) {
   if (!state.draggingWire) return;
   const rect = canvasEl.getBoundingClientRect();
@@ -75,6 +108,11 @@ export function moveWirePreview(state, event, canvasEl) {
 
 
 export function cancelWireDrag(state) {
+  if (state.draggingWire && state.draggingWire.detachedFrom) {
+    // Wire was already deleted during detach — re-resolve the old target
+    const { moduleKey } = state.draggingWire.detachedFrom;
+    resolve_node(moduleKey);
+  }
   state.draggingWire = null;
 }
 
@@ -82,7 +120,7 @@ export function cancelWireDrag(state) {
 export function handleWireDrop(state, toKey, toPort) {
   if (!state.draggingWire) return false;
   
-  const { fromKey, fromPort, parentWireId, branchT } = state.draggingWire;
+  const { fromKey, fromPort, parentWireId, branchT, detachedFrom } = state.draggingWire;
   
   // Don't connect a module to itself
   if (fromKey === toKey) {
@@ -90,7 +128,7 @@ export function handleWireDrop(state, toKey, toPort) {
     return false;
   }
 
-  // Create the wire
+  // Create the wire (reconnects or makes a new connection)
   const wireId = createWire(fromKey, fromPort, toKey, toPort, parentWireId, branchT);
   
   // Resolve the target gate to update its state
@@ -101,7 +139,12 @@ export function handleWireDrop(state, toKey, toPort) {
     CURRENT_NODES.push(toKey);
   }
 
-  cancelWireDrag(state);
+  // If this was a detach-reconnect to a different port, re-resolve the old target too
+  if (detachedFrom && (detachedFrom.moduleKey !== toKey || detachedFrom.portIndex !== toPort)) {
+    resolve_node(detachedFrom.moduleKey);
+  }
+
+  state.draggingWire = null;
   return true;
 }
 
@@ -178,6 +221,44 @@ export function setHoveredWire(state, wireId) {
 }
 
 
+export function updateHoverMousePos(state, x, y) {
+  state.hoverMousePos = { x, y };
+}
+
+
 export function clearHoveredWire(state) {
   state.hoveredWireId = null;
+  state.hoverMousePos = null;
+}
+
+
+// --- Branch stem drag (move a child wire's branch point along the parent wire) ---
+
+export function startStemDrag(state, childWireId, parentWireId, event) {
+  state.draggingStem = {
+    childWireId,
+    parentWireId
+  };
+}
+
+
+export function moveStem(state, event, canvasEl) {
+  if (!state.draggingStem) return;
+
+  const { childWireId, parentWireId } = state.draggingStem;
+
+  const rect = canvasEl.getBoundingClientRect();
+  const screenX = event.clientX - rect.left;
+  const screenY = event.clientY - rect.top;
+
+  // Find the nearest t on the parent wire
+  const newT = findNearestT(parentWireId, screenX, screenY);
+  updateWireBranchT(childWireId, newT);
+}
+
+
+export function stopStemDrag(state) {
+  if (!state.draggingStem) return;
+  state.draggingStem = null;
+  markEditTabAsModified();
 }
