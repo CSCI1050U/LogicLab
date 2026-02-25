@@ -63,6 +63,22 @@
             <line x1="12" y1="3" x2="12" y2="15"></line>
           </svg>
         </button>
+        <button @click="$emit('toggleDarkMode')" class="icon-button dark-mode-toggle" :title="darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'">
+          <svg v-if="!darkMode" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+          <svg v-else xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line>
+            <line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+        </button>
       </div>
     </div>
 
@@ -240,6 +256,13 @@ import {
 
 export default {
   name: "CanvasArea",
+  props: {
+    darkMode: {
+      type: Boolean,
+      default: false
+    }
+  },
+  emits: ['moduleSelected', 'toggleDarkMode'],
   data() {
     return {
       SYSTEM,
@@ -742,8 +765,8 @@ export default {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #2d2d2d;
-  border-bottom: 1px solid #444;
+  background: var(--tab-bar-bg);
+  border-bottom: 1px solid var(--tab-bar-border);
   padding: 0 8px;
   gap: 2px;
   min-height: 36px;
@@ -770,7 +793,7 @@ export default {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #3a3a3a;
+  background: var(--tab-bg);
   border: none;
   border-radius: 4px 4px 0 0;
   padding: 8px 12px;
@@ -778,34 +801,34 @@ export default {
   transition: all 0.2s ease;
   max-width: 180px;
   min-width: 60px;
-  color: #cccccc;
+  color: var(--tab-color);
   font-size: 13px;
 }
 
 .tab:hover {
-  background: #4a4a4a;
-  color: #ffffff;
+  background: var(--tab-bg-hover);
+  color: var(--tab-color-hover);
 }
 
 .tab.active {
-  background: #fdfdfd;
-  color: #333333;
+  background: var(--tab-active-bg);
+  color: var(--tab-active-color);
   font-weight: 500;
 }
 
 .tab.edit-tab {
-  background: #1e1e1e;
-  color: #ffffff;
+  background: var(--tab-edit-bg);
+  color: var(--tab-edit-color);
   border-left: 3px solid #007acc;
 }
 
 .tab.edit-tab:hover {
-  background: #2d2d2d;
+  background: var(--tab-bg-hover);
 }
 
 .tab.edit-tab.active {
-  background: #1e1e1e;
-  color: #ffffff;
+  background: var(--tab-edit-bg);
+  color: var(--tab-edit-color);
   border-left: 3px solid #4fc3f7;
 }
 
@@ -817,20 +840,20 @@ export default {
 }
 
 .tab-rename-input {
-  background: #1e1e1e;
+  background: var(--tab-rename-bg);
   border: 1px solid #007acc;
   border-radius: 3px;
   padding: 2px 4px;
   font-size: 13px;
   min-width: 60px;
   max-width: 120px;
-  color: #ffffff;
+  color: var(--tab-rename-color);
 }
 
 .tab-close {
   background: none;
   border: none;
-  color: #999;
+  color: var(--tab-close-color);
   font-size: 14px;
   font-weight: bold;
   cursor: pointer;
@@ -881,14 +904,14 @@ export default {
 }
 
 .new-tab-button {
-  background: #444444;
+  background: var(--new-tab-bg);
   border: none;
   border-radius: 4px;
   padding: 6px 10px;
   cursor: pointer;
   font-size: 14px;
   font-weight: bold;
-  color: #cccccc;
+  color: var(--new-tab-color);
   transition: all 0.2s ease;
   min-width: 28px;
   height: 28px;
@@ -904,13 +927,13 @@ export default {
 }
 
 .icon-button {
-  background: #444444;
+  background: var(--icon-btn-bg);
   border: none;
   border-radius: 4px;
   padding: 6px 10px;
   cursor: pointer;
   font-size: 16px;
-  color: #cccccc;
+  color: var(--icon-btn-color);
   transition: all 0.2s ease;
   min-width: 32px;
   height: 28px;
@@ -935,11 +958,11 @@ export default {
   margin: 0;
   border-radius: 0;
   overflow: hidden;
-  background-color: #fdfdfd;
+  background-color: var(--bg-canvas);
   cursor: grab;
   background-image: 
-    linear-gradient(to right, #e0e0e0 1px, transparent 1px),
-    linear-gradient(to bottom, #e0e0e0 1px, transparent 1px);
+    linear-gradient(to right, var(--canvas-grid-color) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--canvas-grid-color) 1px, transparent 1px);
   background-size: var(--grid-size, 25px) var(--grid-size, 25px);
   background-position: var(--grid-offset-x, 0px) var(--grid-offset-y, 0px);
 }
@@ -1044,8 +1067,8 @@ export default {
   width: 80px;
   height: 80px;
   border-radius: 50%;
-  background: #f8f8f8;
-  border: 2px dashed #ccc;
+  background: var(--trash-bg);
+  border: 2px dashed var(--trash-border);
   display: flex;
   align-items: center;
   justify-content: center;

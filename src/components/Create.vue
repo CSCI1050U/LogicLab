@@ -119,7 +119,7 @@ export default {
   bottom: 0;
   width: 100vw;
   height: 100vh;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--modal-overlay);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -130,9 +130,9 @@ export default {
 }
 
 .create-modal {
-  background: rgba(255, 255, 255, 0.98);
+  background: var(--modal-bg);
   backdrop-filter: blur(10px);
-  border: 2px solid rgba(226, 232, 240, 0.9);
+  border: 2px solid var(--modal-border);
   border-radius: 16px;
   padding: 24px;
   width: 350px;
@@ -164,7 +164,7 @@ export default {
   border: none;
   font-size: 24px;
   font-weight: bold;
-  color: #666;
+  color: var(--modal-close-color);
   cursor: pointer;
   padding: 4px;
   line-height: 1;
@@ -179,7 +179,7 @@ export default {
   margin: 0 0 20px 0;
   font-size: 20px;
   font-weight: 600;
-  color: #333;
+  color: var(--modal-title-color);
   text-align: center;
 }
 
@@ -191,17 +191,18 @@ export default {
   display: block;
   margin-bottom: 8px;
   font-weight: 500;
-  color: #444;
+  color: var(--modal-label-color);
   font-size: 14px;
 }
 
 .name-input {
   width: 100%;
   padding: 12px 16px;
-  border: 2px solid rgba(226, 232, 240, 0.8);
+  border: 2px solid var(--modal-input-border);
   border-radius: 8px;
   font-size: 14px;
-  background: rgba(255, 255, 255, 0.9);
+  background: var(--modal-input-bg);
+  color: var(--modal-input-color);
   transition: all 0.2s ease;
   box-sizing: border-box;
 }
@@ -209,7 +210,7 @@ export default {
 .name-input:focus {
   outline: none;
   border-color: #3b82f6;
-  background: rgba(255, 255, 255, 1);
+  background: var(--modal-input-bg);
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
 }
 
@@ -261,15 +262,15 @@ export default {
 }
 
 .cancel-btn {
-  background: rgba(255, 255, 255, 0.9);
-  border-color: #94a3b8;
-  color: #64748b;
+  background: var(--modal-cancel-bg);
+  border-color: var(--modal-cancel-border);
+  color: var(--modal-cancel-color);
 }
 
 .cancel-btn:hover {
-  background: rgba(248, 250, 252, 0.98);
+  background: var(--mod-item-hover-bg, rgba(248, 250, 252, 0.98));
   border-color: #64748b;
-  color: #475569;
+  color: var(--ctrl-btn-hover-color, #475569);
 }
 
 .create-btn {

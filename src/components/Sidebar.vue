@@ -124,8 +124,8 @@ export default {
   position: absolute;
   top: 8px;
   right: 8px;
-  background: rgba(255, 255, 255, 0.9);
-  border: 2px solid rgba(226, 232, 240, 0.8);
+  background: var(--side-close-bg);
+  border: 2px solid var(--side-close-border);
   border-radius: 50%;
   width: 28px;
   height: 28px;
@@ -134,7 +134,7 @@ export default {
   justify-content: center;
   font-size: 20px;
   font-weight: bold;
-  color: #64748b;
+  color: var(--side-close-color);
   cursor: pointer;
   transition: all 0.2s ease;
   z-index: 10;
@@ -150,9 +150,9 @@ export default {
 }
 
 .sidebar-panel {
-  background: rgba(255, 255, 255, 0.65);
+  background: var(--side-bg);
   backdrop-filter: blur(2px);
-  border: 2px solid rgba(226, 232, 240, 0.9);
+  border: 2px solid var(--side-border);
   border-radius: 16px;
   box-shadow: -8px 0 32px rgba(0, 0, 0, 0.12);
   width: 200px;
@@ -175,20 +175,20 @@ export default {
 button {
   padding: 10px 15px;
   font-size: 15px;
-  border: 2px solid rgba(226, 232, 240, 0.8);
+  border: 2px solid var(--side-btn-border);
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.2s ease;
-  background: rgba(255, 255, 255, 0.9);
-  color: #4a5568;
+  background: var(--side-btn-bg);
+  color: var(--side-btn-color);
   font-weight: 500;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
 button:hover {
-  background: rgba(248, 250, 252, 0.98);
+  background: var(--mod-item-hover-bg, rgba(248, 250, 252, 0.98));
   border-color: #94a3b8;
-  color: #2d3748;
+  color: var(--ctrl-btn-hover-color, #2d3748);
   transform: translateY(-1px);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
@@ -228,8 +228,8 @@ button:active {
 }
 
 .module-details {
-  background: rgba(255, 255, 255, 0.9);
-  border: 2px solid rgba(203, 213, 224, 0.8);
+  background: var(--side-detail-bg);
+  border: 2px solid var(--side-detail-border);
   border-radius: 10px;
   padding: 14px 16px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
@@ -239,15 +239,15 @@ button:active {
 .module-details h3 {
   font-size: 17px;
   font-weight: 600;
-  color: #444;
+  color: var(--side-title-color);
   margin-bottom: 10px;
-  border-bottom: 1px solid rgba(228, 228, 228, 0.8);
+  border-bottom: 1px solid var(--side-detail-divider);
   padding-bottom: 6px;
 }
 
 .module-details p {
   font-size: 14px;
-  color: #555;
+  color: var(--side-text-color);
   margin: 4px 0;
 }
 

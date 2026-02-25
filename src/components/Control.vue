@@ -207,9 +207,9 @@ export default {
   top: 48px;
   left: 50%;
   transform: translateX(-50%);
-  background:  rgba(255, 255, 255, 0.9);
+  background: var(--ctrl-bg);
   backdrop-filter: blur(2px);
-  border: 1px solid rgba(226, 232, 240, 0.8);
+  border: 1px solid var(--ctrl-border);
   border-radius: 16px;
   padding: 8px 16px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
@@ -254,18 +254,18 @@ button:disabled:hover {
 .speed-control-btn {
   width: 32px;
   height: 32px;
-  background:   rgba(255, 255, 255, 0.9);
-  border: 2px solid #e1e5e9;
-  color: #4a5568;
+  background: var(--ctrl-btn-bg);
+  border: 2px solid var(--ctrl-btn-border);
+  color: var(--ctrl-btn-color);
   font-size: 16px;
   font-weight: bold;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
 .speed-control-btn:hover:not(:disabled) {
-  background: #f8f9fa;
-  border-color: #cbd5e0;
-  color: #2d3748;
+  background: var(--ctrl-btn-hover-bg);
+  border-color: var(--ctrl-btn-hover-border);
+  color: var(--ctrl-btn-hover-color);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
@@ -273,17 +273,17 @@ button:disabled:hover {
 .play-pause-btn {
   width: 48px;
   height: 32px;
-  background: linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%);
-  border: 2px solid #e1e5e9;
-  color: #4a5568;
+  background: var(--ctrl-btn-bg);
+  border: 2px solid var(--ctrl-btn-border);
+  color: var(--ctrl-btn-color);
   font-size: 16px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
 .play-pause-btn:hover {
-  background: linear-gradient(135deg, #ffffff 0%, #edf2f7 100%);
-  border-color: #cbd5e0;
-  color: #2d3748;
+  background: var(--ctrl-btn-hover-bg);
+  border-color: var(--ctrl-btn-hover-border);
+  color: var(--ctrl-btn-hover-color);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
@@ -298,18 +298,18 @@ button:disabled:hover {
 .step-btn {
   width: 40px;
   height: 32px;
-  background: linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%);
-  border: 2px solid #e1e5e9;
-  color: #4a5568;
+  background: var(--ctrl-btn-bg);
+  border: 2px solid var(--ctrl-btn-border);
+  color: var(--ctrl-btn-color);
   font-size: 14px;
   font-weight: bold;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
 .step-btn:hover {
-  background: linear-gradient(135deg, #ffffff 0%, #edf2f7 100%);
-  border-color: #cbd5e0;
-  color: #2d3748;
+  background: var(--ctrl-btn-hover-bg);
+  border-color: var(--ctrl-btn-hover-border);
+  color: var(--ctrl-btn-hover-color);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
@@ -317,55 +317,55 @@ button:disabled:hover {
 .speed-display {
   min-width: 40px;
   height: 32px;
-  background-color: #f8f8f8;
-  border: 1px solid #d0d0d0;
+  background-color: var(--ctrl-display-bg);
+  border: 1px solid var(--ctrl-display-border);
   border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 12px;
   font-weight: 600;
-  color: #333;
+  color: var(--ctrl-display-color);
 }
 
 /* Zoom Controls Styles */
 .control-separator {
   width: 1px;
   height: 24px;
-  background-color: #e1e5e9;
+  background-color: var(--ctrl-separator);
   margin: 0 4px;
 }
 
 .zoom-control-btn {
   width: 32px;
   height: 32px;
-  background: rgba(255, 255, 255, 0.9);
-  border: 2px solid #e1e5e9;
-  color: #4a5568;
+  background: var(--ctrl-btn-bg);
+  border: 2px solid var(--ctrl-btn-border);
+  color: var(--ctrl-btn-color);
   font-size: 18px;
   font-weight: bold;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
 .zoom-control-btn:hover:not(:disabled) {
-  background: #f8f9fa;
-  border-color: #cbd5e0;
-  color: #2d3748;
+  background: var(--ctrl-btn-hover-bg);
+  border-color: var(--ctrl-btn-hover-border);
+  color: var(--ctrl-btn-hover-color);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
 .zoom-display {
   min-width: 45px;
   height: 32px;
-  background-color: #f8f8f8;
-  border: 1px solid #d0d0d0;
+  background-color: var(--ctrl-display-bg);
+  border: 1px solid var(--ctrl-display-border);
   border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 11px;
   font-weight: 600;
-  color: #333;
+  color: var(--ctrl-display-color);
 }
 
 .create-module-btn {

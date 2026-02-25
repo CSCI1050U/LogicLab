@@ -209,9 +209,9 @@ export default {
 }
 
 .toggle-tab {
-  background: rgba(255, 255, 255, 0.7);
+  background: var(--mod-toggle-bg);
   backdrop-filter: blur(2px);
-  border: 2px solid rgba(226, 232, 240, 0.9);
+  border: 2px solid var(--mod-panel-border);
   border-bottom: none;
   border-radius: 12px 12px 0 0;
   padding: 8px 20px;
@@ -223,7 +223,7 @@ export default {
 }
 
 .toggle-tab:hover {
-  background: rgba(255, 255, 255, 0.9);
+  background: var(--mod-tab-hover-bg);
   transform: translateY(-2px);
   box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.12);
 }
@@ -234,16 +234,16 @@ export default {
   font-family: "Segoe UI", sans-serif;
   font-size: 14px;
   font-weight: 600;
-  color: #333;
+  color: var(--mod-tab-text-color);
   user-select: none;
   white-space: nowrap;
 }
 
 
 .modules-panel {
-  background: rgba(255, 255, 255, 0.65);
+  background: var(--mod-panel-bg);
   backdrop-filter: blur(2px);
-  border: 2px solid rgba(226, 232, 240, 0.9);
+  border: 2px solid var(--mod-panel-border);
   border-top: none;
   border-radius: 12px 12px 12px 12px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
@@ -256,8 +256,8 @@ export default {
   display: flex;
   gap: 2px;
   padding: 8px 16px;
-  background: rgba(248, 250, 252, 0.8);
-  border-bottom: 2px solid rgba(203, 213, 224, 0.8);
+  background: var(--mod-tab-row-bg);
+  border-bottom: 2px solid var(--mod-tab-row-border);
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none; 
@@ -271,12 +271,12 @@ export default {
 }
 
 .category-tab {
-  background: rgba(255, 255, 255, 0.8);
-  border: 2px solid rgba(203, 213, 224, 0.6);
+  background: var(--mod-tab-bg);
+  border: 2px solid var(--mod-tab-border);
   padding: 6px 16px;
   font-size: 12px;
   font-weight: 500;
-  color: #4a5568;
+  color: var(--mod-tab-color);
   cursor: pointer;
   transition: all 0.2s ease;
   white-space: nowrap;
@@ -289,16 +289,16 @@ export default {
 
 
 .category-tab:hover {
-  background: rgba(248, 250, 252, 0.95);
-  color: #2d3748;
+  background: var(--mod-tab-hover-bg);
+  color: var(--mod-tab-hover-color);
   border-color: #94a3b8;
   transform: translateY(-1px);
 }
 
 .category-tab.active {
-  background: rgba(255, 255, 255, 0.95);
+  background: var(--mod-tab-active-bg);
   border-color: #3b82f6;
-  color: #1e40af;
+  color: var(--mod-tab-active-color);
   font-weight: 600;
   box-shadow: 0 2px 8px rgba(59, 130, 246, 0.2);
 }
@@ -340,8 +340,8 @@ export default {
 
 
 .module-item {
-  background: rgba(255, 255, 255, 0.9);
-  border: 2px solid rgba(226, 232, 240, 0.8);
+  background: var(--mod-item-bg);
+  border: 2px solid var(--mod-item-border);
   border-radius: 10px;
   width: 70px;
   height: 80px;
@@ -378,7 +378,7 @@ export default {
 .module-name {
   font-size: 10px;
   font-weight: 500;
-  color: #374151;
+  color: var(--mod-name-color);
   text-align: center;
   line-height: 1.1;
   margin-top: 2px;
@@ -393,8 +393,8 @@ export default {
 .module-item:hover {
   transform: translateY(-2px) scale(1.05);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.15);
-  background: rgba(248, 250, 252, 0.95);
-  border-color: #94a3b8;
+  background: var(--mod-item-hover-bg);
+  border-color: var(--mod-item-hover-border);
 }
 
 .module-item:active {
@@ -403,8 +403,8 @@ export default {
 }
 
 .scroll-arrow {
-  background: rgba(255, 255, 255, 0.9);
-  border: 2px solid rgba(226, 232, 240, 0.8);
+  background: var(--mod-arrow-bg);
+  border: 2px solid var(--mod-arrow-border);
   border-radius: 50%;
   width: 32px;
   height: 32px;
@@ -413,7 +413,7 @@ export default {
   justify-content: center;
   font-size: 16px;
   font-weight: bold;
-  color: #4a5568;
+  color: var(--mod-arrow-color);
   cursor: pointer;
   transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
   backdrop-filter: blur(8px);
@@ -422,9 +422,9 @@ export default {
 }
 
 .scroll-arrow:hover:not(.disabled) {
-  background: rgba(248, 250, 252, 0.95);
-  border-color: #94a3b8;
-  color: #2d3748;
+  background: var(--mod-item-hover-bg);
+  border-color: var(--mod-item-hover-border);
+  color: var(--mod-tab-hover-color);
   transform: scale(1.1);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
@@ -437,8 +437,8 @@ export default {
 .scroll-arrow.disabled {
   opacity: 0.4;
   cursor: not-allowed;
-  background: rgba(248, 250, 252, 0.6);
-  color: #a0aec0;
+  background: var(--mod-arrow-disabled-bg);
+  color: var(--mod-arrow-disabled-color);
   border-color: rgba(226, 232, 240, 0.5);
 }
 
