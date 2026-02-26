@@ -414,15 +414,17 @@ export default {
       if (!moduleName) return;
       const rect = this.$refs.canvas.getBoundingClientRect();
       
-      // Account for the module's base size (64px) divided by 2 to center it
-      // The offset should be in world coordinates, so divide by zoom
-      const moduleHalfSize = 32; // Half of 64px base size
+      // Account for the module's size divided by 2 to center it
+      // Use custom Size if available, otherwise default 100x60
+      const moduleDef = this.TRUTHTABLE[moduleName];
+      const moduleHalfW = (moduleDef?.Size?.width || 100) / 2;
+      const moduleHalfH = (moduleDef?.Size?.height || 60) / 2;
       
       const screenX = e.clientX - rect.left;
       const screenY = e.clientY - rect.top;
       
-      const worldX = (screenX / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panX - moduleHalfSize;
-      const worldY = (screenY / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panY - moduleHalfSize;
+      const worldX = (screenX / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panX - moduleHalfW;
+      const worldY = (screenY / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panY - moduleHalfH;
       
       addModuleInstance(moduleName, worldX, worldY);
       this.$forceUpdate();
@@ -651,12 +653,20 @@ export default {
       const screenX = (module.Position.x + this.CANVAS_VIEW.panX) * this.CANVAS_VIEW.zoom;
       const screenY = (module.Position.y + this.CANVAS_VIEW.panY) * this.CANVAS_VIEW.zoom;
       
-      return {
+      const style = {
         left: screenX + 'px',
         top: screenY + 'px',
         transform: `scale(${this.CANVAS_VIEW.zoom})`,
         transformOrigin: '0 0'
       };
+
+      const moduleDef = this.TRUTHTABLE[module.Truth];
+      if (moduleDef?.Size) {
+        style.width = moduleDef.Size.width + 'px';
+        style.height = moduleDef.Size.height + 'px';
+      }
+
+      return style;
     },
 
     getInputPorts(module) {
@@ -692,6 +702,24 @@ export default {
           <svg viewBox="0 -8 100 60" xmlns="http://www.w3.org/2000/svg">
             <circle cx="50" cy="25" r="22" fill="${fillColor}" stroke="${strokeColor}" stroke-width="2"/>
             <path d="M32 25 Q38 15, 44 25 T56 25 T68 25" stroke="${strokeColor}" stroke-width="2" fill="none"/>
+          </svg>
+        `;
+      }
+      if (module.Truth === "7SEG") {
+        const seg = Array.isArray(module.State) ? module.State : [0,0,0,0,0,0,0];
+        const on = "#ff2222";
+        const off = "#3a1010";
+        const c = seg.map(s => s === 1 ? on : off);
+        svg = `
+          <svg viewBox="0 0 120 150" xmlns="http://www.w3.org/2000/svg">
+            <rect x="10" y="10" width="100" height="130" rx="6" fill="#1a1a2e" stroke="#444" stroke-width="2"/>
+            <polygon points="38,25 43,20 77,20 82,25 77,30 43,30" fill="${c[0]}"/>
+            <polygon points="84,28 89,33 87,62 82,67 77,62 79,33" fill="${c[1]}"/>
+            <polygon points="84,73 89,78 87,107 82,112 77,107 79,78" fill="${c[2]}"/>
+            <polygon points="38,115 43,110 77,110 82,115 77,120 43,120" fill="${c[3]}"/>
+            <polygon points="36,73 41,78 39,107 34,112 29,107 31,78" fill="${c[4]}"/>
+            <polygon points="36,28 41,33 39,62 34,67 29,62 31,33" fill="${c[5]}"/>
+            <polygon points="38,70 43,65 77,65 82,70 77,75 43,75" fill="${c[6]}"/>
           </svg>
         `;
       }
