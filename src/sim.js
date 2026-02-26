@@ -285,13 +285,64 @@ let sidebarUpdateFn = null;
 // Initialization flag to prevent saving blank state during startup
 let isAppInitialized = false;
 
+// World boundary: modules and panning are clamped to this rectangle
+export const WORLD_BOUNDS = {
+  minX: -3500,
+  minY: -2500,
+  maxX: 3500,
+  maxY: 2500
+};
+
 export let CANVAS_VIEW = {
   zoom: 1.0,
   panX: 0,
   panY: 0,
   zoomLevels: [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0],
-  currentZoomIndex: 3 
+  currentZoomIndex: 3,
+  // Actual pixel size of the canvas element (updated by Canvas.vue)
+  canvasPixelWidth: 0,
+  canvasPixelHeight: 0
 };
+
+/**
+ * Clamp panX/panY so the visible viewport never scrolls past the world boundary.
+ * If the viewport (in world units) is larger than the world, center the view.
+ */
+export function clampPan() {
+  // Use actual measured canvas size if available, otherwise fall back to estimate
+  const viewportWidth = CANVAS_VIEW.canvasPixelWidth > 0
+    ? CANVAS_VIEW.canvasPixelWidth
+    : Math.max(window.innerWidth - 300, 400);
+  const viewportHeight = CANVAS_VIEW.canvasPixelHeight > 0
+    ? CANVAS_VIEW.canvasPixelHeight
+    : Math.max(window.innerHeight - 100, 300);
+
+  const worldViewW = viewportWidth / CANVAS_VIEW.zoom;
+  const worldViewH = viewportHeight / CANVAS_VIEW.zoom;
+
+  const worldW = WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX;
+  const worldH = WORLD_BOUNDS.maxY - WORLD_BOUNDS.minY;
+
+  // Small padding (world units) so the dashed border line is always visible at the edge
+  const pad = 20;
+
+  if (worldViewW >= worldW + pad * 2) {
+    // Viewport wider than world → center horizontally
+    CANVAS_VIEW.panX = (worldViewW - (WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX)) / 2;
+  } else {
+    const panXMin = worldViewW - WORLD_BOUNDS.maxX - pad;
+    const panXMax = -WORLD_BOUNDS.minX + pad;
+    CANVAS_VIEW.panX = Math.max(panXMin, Math.min(panXMax, CANVAS_VIEW.panX));
+  }
+
+  if (worldViewH >= worldH + pad * 2) {
+    CANVAS_VIEW.panY = (worldViewH - (WORLD_BOUNDS.minY + WORLD_BOUNDS.maxY)) / 2;
+  } else {
+    const panYMin = worldViewH - WORLD_BOUNDS.maxY - pad;
+    const panYMax = -WORLD_BOUNDS.minY + pad;
+    CANVAS_VIEW.panY = Math.max(panYMin, Math.min(panYMax, CANVAS_VIEW.panY));
+  }
+}
 
 
 export function saveToLocalStorage() {
@@ -781,6 +832,7 @@ export function switchTab(tabId) {
     CANVAS_VIEW.panX = TABS.tabs[tabId].viewState.panX;
     CANVAS_VIEW.panY = TABS.tabs[tabId].viewState.panY;
     CANVAS_VIEW.currentZoomIndex = TABS.tabs[tabId].viewState.currentZoomIndex;
+    clampPan();
   } else {
     // Initialize if missing
     TABS.tabs[tabId].viewState = {
@@ -889,6 +941,11 @@ if (Object.keys(TABS.tabs).length === 0) {
   createTab();
 }
 
+// Snap a value to the nearest quarter-grid step (grid = 25, step = 6.25)
+function snapToGrid(v, step = 5) {
+  return Math.round(v / step) * step;
+}
+
 // Function generated with help from GPT-5
 export function addModuleInstance(name, x = 0, y = 0) {
   const activeSystem = getActiveSystem();
@@ -904,8 +961,8 @@ export function addModuleInstance(name, x = 0, y = 0) {
     Inputs: [],
     Outputs: [],
     Position: {
-      x,
-      y
+      x: snapToGrid(x),
+      y: snapToGrid(y)
     }
   };
 
@@ -926,8 +983,8 @@ export function updateModulePosition(key, x, y) {
   const activeSystem = getActiveSystem();
   if (activeSystem[key]) {
     activeSystem[key].Position = {
-      x,
-      y
+      x: snapToGrid(x),
+      y: snapToGrid(y)
     };
     
     markEditTabAsModified();
@@ -951,6 +1008,8 @@ function adjustPanForZoomChange(oldZoom, newZoom) {
   
   CANVAS_VIEW.panX = (centerScreenX / newZoom) - worldCenterX;
   CANVAS_VIEW.panY = (centerScreenY / newZoom) - worldCenterY;
+  
+  clampPan();
 }
 
 // Function generated with help from GPT-5
@@ -963,7 +1022,7 @@ export function zoomIn() {
     adjustPanForZoomChange(oldZoom, newZoom);
     
     CANVAS_VIEW.zoom = newZoom;
-    
+    clampPan();
 
     if (TABS.activeTabId && TABS.tabs[TABS.activeTabId]) {
       TABS.tabs[TABS.activeTabId].viewState.zoom = CANVAS_VIEW.zoom;
@@ -989,7 +1048,7 @@ export function zoomOut() {
     adjustPanForZoomChange(oldZoom, newZoom);
     
     CANVAS_VIEW.zoom = newZoom;
-    
+    clampPan();
 
     if (TABS.activeTabId && TABS.tabs[TABS.activeTabId]) {
       TABS.tabs[TABS.activeTabId].viewState.zoom = CANVAS_VIEW.zoom;
@@ -1045,7 +1104,7 @@ export function canZoomOut() {
 export function setPan(x, y) {
   CANVAS_VIEW.panX = x;
   CANVAS_VIEW.panY = y;
-  
+  clampPan();
 
   if (TABS.activeTabId && TABS.tabs[TABS.activeTabId]) {
     TABS.tabs[TABS.activeTabId].viewState.panX = CANVAS_VIEW.panX;
@@ -1059,7 +1118,7 @@ export function setPan(x, y) {
 export function addToPan(deltaX, deltaY) {
   CANVAS_VIEW.panX += deltaX;
   CANVAS_VIEW.panY += deltaY;
-  
+  clampPan();
 
   if (TABS.activeTabId && TABS.tabs[TABS.activeTabId]) {
     TABS.tabs[TABS.activeTabId].viewState.panX = CANVAS_VIEW.panX;
@@ -1075,13 +1134,13 @@ export function resetView() {
   CANVAS_VIEW.currentZoomIndex = 3;
   CANVAS_VIEW.panX = 0;
   CANVAS_VIEW.panY = 0;
-  
+  clampPan();
 
   if (TABS.activeTabId && TABS.tabs[TABS.activeTabId]) {
     TABS.tabs[TABS.activeTabId].viewState = {
       zoom: 1.0,
-      panX: 0,
-      panY: 0,
+      panX: CANVAS_VIEW.panX,
+      panY: CANVAS_VIEW.panY,
       currentZoomIndex: 3
     };
   }

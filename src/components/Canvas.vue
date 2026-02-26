@@ -94,6 +94,25 @@
          }">
       
       <svg class="wires-layer" width="100%" height="100%">
+        <!-- World boundary border -->
+        <rect
+          :x="worldBorderRect.x"
+          :y="worldBorderRect.y"
+          :width="worldBorderRect.w"
+          :height="worldBorderRect.h"
+          fill="none"
+          :stroke="darkMode ? '#555' : '#bbb'"
+          stroke-width="3"
+          stroke-dasharray="12,6"
+          pointer-events="none"
+        />
+        <!-- Darkened regions outside the world boundary -->
+        <path
+          :d="outsideBorderPath"
+          fill-rule="evenodd"
+          :fill="darkMode ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.08)'"
+          pointer-events="none"
+        />
         <g
           v-for="wire in getRenderedWires()"
           :key="'wire-' + wire.wireId"
@@ -225,6 +244,8 @@ import {
   saveEditTab,
   markEditTabAsModified,
   CANVAS_VIEW,
+  WORLD_BOUNDS,
+  clampPan,
   addToPan,
   exportData,
   importData,
@@ -300,10 +321,25 @@ export default {
     },
     gridOffsetY() {
       return (this.panY * this.zoom) % this.gridSize;
+    },
+    worldBorderRect() {
+      const x = (WORLD_BOUNDS.minX + this.panX) * this.zoom;
+      const y = (WORLD_BOUNDS.minY + this.panY) * this.zoom;
+      const w = (WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX) * this.zoom;
+      const h = (WORLD_BOUNDS.maxY - WORLD_BOUNDS.minY) * this.zoom;
+      return { x, y, w, h };
+    },
+    outsideBorderPath() {
+      // Large outer rect (viewport), then cut out the world rect (even-odd fill)
+      const b = this.worldBorderRect;
+      const S = 20000; // large enough to cover any viewport
+      return `M -${S} -${S} H ${S} V ${S} H -${S} Z ` +
+             `M ${b.x} ${b.y} V ${b.y + b.h} H ${b.x + b.w} V ${b.y} Z`;
     }
   },
   mounted() {
     this.updateCanvasView();
+    this.measureCanvas();
     
     registerCanvasRefresh(() => {
       this.SYSTEM = SYSTEM;
@@ -320,10 +356,12 @@ export default {
     this.tabs = getAllTabs();
     
     window.addEventListener('keydown', this.handleKeydown);
+    window.addEventListener('resize', this.measureCanvas);
   },
   
   beforeUnmount() {
     window.removeEventListener('keydown', this.handleKeydown);
+    window.removeEventListener('resize', this.measureCanvas);
   },
   methods: {
     getRenderedWires() {
@@ -334,6 +372,17 @@ export default {
       this.zoom = CANVAS_VIEW.zoom;
       this.panX = CANVAS_VIEW.panX;
       this.panY = CANVAS_VIEW.panY;
+    },
+
+    measureCanvas() {
+      const el = this.$refs.canvas;
+      if (el) {
+        CANVAS_VIEW.canvasPixelWidth = el.clientWidth;
+        CANVAS_VIEW.canvasPixelHeight = el.clientHeight;
+        // Re-clamp with accurate dimensions
+        clampPan();
+        this.updateCanvasView();
+      }
     },
     
     createNewTab() {
