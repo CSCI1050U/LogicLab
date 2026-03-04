@@ -196,6 +196,7 @@
         v-for="(module, key) in SYSTEM"
         :key="key"
         class="module"
+        :class="{ 'module-selected': selectedModuleKey === key }"
         :style="getModuleStyle(module)"
         @pointerdown="startMove(key, $event)"
         @click="moduleSelected(key, $event)"
@@ -300,7 +301,8 @@ export default {
       renamingTab: null,
       newTabName: "",
       isPanning: false,
-      panStartPoint: { x: 0, y: 0 }
+      panStartPoint: { x: 0, y: 0 },
+      selectedModuleKey: null
     };
   },
   computed: {
@@ -562,6 +564,7 @@ export default {
     },
 
     moduleSelected(key, e) {
+      this.selectedModuleKey = key;
       this.$emit("moduleSelected", key);
       this.wireState.hoveredWireId = null;
     },
@@ -791,6 +794,7 @@ export default {
         return;
       }
       
+      this.selectedModuleKey = null;
       this.isPanning = true;
       this.panStartPoint = { x: e.clientX, y: e.clientY };
       
@@ -1057,8 +1061,13 @@ export default {
   height: 60px;
   cursor: move;
   user-select: none;
-  transition: transform 0.1s ease, box-shadow 0.2s ease;
+  transition: transform 0.1s ease, box-shadow 0.2s ease, filter 0.15s ease;
   z-index: 10;
+}
+
+.module-selected {
+  filter: drop-shadow(0 0 6px rgba(102, 109, 102, 0.8));
+  z-index: 11;
 }
 
 .module-body {
