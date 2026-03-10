@@ -28,6 +28,14 @@
         >
           Edit Module
         </button>
+
+        <button
+          v-if="isWirePort"
+          @click="deleteWirePort"
+          class="delete-wire-port-btn"
+        >
+          Delete Wire Port
+        </button>
       </div>
     </div>
   </div>
@@ -41,7 +49,8 @@ import {
   refreshCanvas, 
   updateCurrentNodes,
   createEditTab,
-  setSelectedModule
+  setSelectedModule,
+  deleteModuleAndConnections
 } from '../sim.js';
 
 export default {
@@ -57,6 +66,10 @@ export default {
       if (!this.selectedModule || !this.selectedKey) return false;
       const truthType = this.selectedModule.Truth;
       return TRUTHTABLE[truthType] && TRUTHTABLE[truthType].Subsystem;
+    },
+    isWirePort() {
+      if (!this.selectedModule) return false;
+      return !!TRUTHTABLE[this.selectedModule.Truth]?.isWirePort;
     }
   },
 
@@ -103,6 +116,14 @@ export default {
       if (this.selectedModule && this.selectedKey) {
         const truthType = this.selectedModule.Truth;
         createEditTab(truthType);
+      }
+    },
+
+    deleteWirePort() {
+      if (this.selectedKey && this.isWirePort) {
+        deleteModuleAndConnections(this.selectedKey);
+        this.closeSidebar();
+        refreshCanvas();
       }
     },
   },
@@ -225,6 +246,18 @@ button:active {
 .edit-module-btn:hover {
   background: #1d4ed8;
   border-color: #1d4ed8;
+}
+
+.delete-wire-port-btn {
+  margin-top: 12px;
+  background: #ef4444;
+  border-color: #ef4444;
+  color: #fff;
+}
+
+.delete-wire-port-btn:hover {
+  background: #dc2626;
+  border-color: #dc2626;
 }
 
 .module-details {

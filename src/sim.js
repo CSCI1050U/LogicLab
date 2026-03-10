@@ -264,6 +264,28 @@ export let TRUTHTABLE = {
     ],
     "OUTPUT_PORTS": [],
     "Categories": ["Advanced Components"]
+  },
+  "WIRE_PORT": {
+    "Logic": {
+      "0": 0,
+      "1": 1
+    },
+    "Graphic": `
+      <svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="8" cy="8" r="5" fill="#b0b0b0" stroke="#666" stroke-width="1.5"/>
+      </svg>
+    `,
+    "Size": { width: 16, height: 16 },
+    "INPUT_PORTS": [{
+      x: 3,
+      y: 3
+    }],
+    "OUTPUT_PORTS": [{
+      x: 3,
+      y: 3
+    }],
+    "Categories": [],
+    "isWirePort": true
   }
 };
 

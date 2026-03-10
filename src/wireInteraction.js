@@ -1,10 +1,11 @@
-// wireInteraction.js - Wire interaction handlers (drag, drop, midpoint, branch)
+// functions created with assistance from claude ai
 
 import { 
   createWire, 
   deleteWire, 
   getWireById, 
   getWiresToPort,
+  getWiresFromPort,
   updateWireMidXOffset,
   updateWireBranchT,
   getActiveWires,
@@ -14,7 +15,9 @@ import {
   resolve_node,
   CURRENT_NODES,
   markEditTabAsModified,
-  syncWiresToModules
+  syncWiresToModules,
+  addModuleInstance,
+  deleteModuleAndConnections
 } from './sim.js';
 import { 
   getOutputPortScreenPos, 
@@ -34,7 +37,6 @@ export function createWireInteractionState() {
     hoverMousePos: null,      // { x, y } screen coords of mouse over hovered wire
     draggingMidpoint: null,   // { wireId, startX, hasMoved }
     draggingStem: null,        // { childWireId, parentWireId }
-    selectedWireIndex: null,  // (legacy, replaced by hoveredWireId)
   };
 }
 
@@ -51,13 +53,40 @@ export function startWireDrag(state, fromKey, fromPort, event, canvasEl) {
 
 export function startBranchDrag(state, parentWireId, branchT, event, canvasEl) {
   const wire = getWireById(parentWireId);
-  if (!wire) return;
+  if (!wire) return null;
+  
+  const system = getActiveSystem();
+  const truthTable = TRUTHTABLE;
+  const canvasView = CANVAS_VIEW;
+  
+  const rendered = computeRenderedWire(wire, system, truthTable, canvasView, false);
+  if (!rendered) return null;
+  const branchPoint = pointAlongSegments(rendered.segments, branchT);
+  
+  const worldX = branchPoint.x / canvasView.zoom - canvasView.panX;
+  const worldY = branchPoint.y / canvasView.zoom - canvasView.panY;
+  
+  const wpKey = createWirePortAtWorld(worldX, worldY);
+  if (!wpKey) return null;
+  
+  const origSource = wire.source;
+  const origTarget = wire.target;
+  const origMidX = wire.midXOffset || 0;
+  
+  deleteWire(parentWireId);
+  
+  createWire(origSource.moduleKey, origSource.portIndex, wpKey, 0);
+  
+  createWire(wpKey, 0, origTarget.moduleKey, origTarget.portIndex);
+  
+  resolve_node(wpKey);
+  resolve_node(origTarget.moduleKey);
   
   state.draggingWire = {
-    fromKey: wire.source.moduleKey,
-    fromPort: wire.source.portIndex,
-    parentWireId: parentWireId,
-    branchT: branchT
+    fromKey: wpKey,
+    fromPort: 0,
+    parentWireId: null,
+    branchT: null
   };
 
   const rect = canvasEl.getBoundingClientRect();
@@ -65,6 +94,8 @@ export function startBranchDrag(state, parentWireId, branchT, event, canvasEl) {
     x: event.clientX - rect.left,
     y: event.clientY - rect.top
   };
+  
+  return wpKey;
 }
 
 
@@ -72,10 +103,8 @@ export function startDetachDrag(state, moduleKey, portIndex, event, canvasEl) {
   const wires = getWiresToPort(moduleKey, portIndex);
   if (wires.length === 0) return false;
 
-  // Take the first wire connected to this input port
   const wire = wires[0];
 
-  // Store the drag info from the wire's source
   state.draggingWire = {
     fromKey: wire.source.moduleKey,
     fromPort: wire.source.portIndex,
@@ -90,7 +119,6 @@ export function startDetachDrag(state, moduleKey, portIndex, event, canvasEl) {
     y: event.clientY - rect.top
   };
 
-  // Delete the wire now — it will be recreated on successful drop
   deleteWire(wire.id);
 
   return true;
@@ -109,7 +137,6 @@ export function moveWirePreview(state, event, canvasEl) {
 
 export function cancelWireDrag(state) {
   if (state.draggingWire && state.draggingWire.detachedFrom) {
-    // Wire was already deleted during detach — re-resolve the old target
     const { moduleKey } = state.draggingWire.detachedFrom;
     resolve_node(moduleKey);
   }
@@ -122,30 +149,52 @@ export function handleWireDrop(state, toKey, toPort) {
   
   const { fromKey, fromPort, parentWireId, branchT, detachedFrom } = state.draggingWire;
   
-  // Don't connect a module to itself
   if (fromKey === toKey) {
     cancelWireDrag(state);
     return false;
   }
 
-  // Create the wire (reconnects or makes a new connection)
   const wireId = createWire(fromKey, fromPort, toKey, toPort, parentWireId, branchT);
   
-  // Resolve the target gate to update its state
   resolve_node(toKey);
   
-  // Add target to CURRENT_NODES if not already there
   if (!CURRENT_NODES.includes(toKey)) {
     CURRENT_NODES.push(toKey);
   }
 
-  // If this was a detach-reconnect to a different port, re-resolve the old target too
   if (detachedFrom && (detachedFrom.moduleKey !== toKey || detachedFrom.portIndex !== toPort)) {
     resolve_node(detachedFrom.moduleKey);
   }
 
   state.draggingWire = null;
   return true;
+}
+
+export function handleWireDropOnCanvas(state) {
+  if (!state.draggingWire) return null;
+  
+  const { fromKey, fromPort, detachedFrom } = state.draggingWire;
+  const canvasView = CANVAS_VIEW;
+  
+  const worldX = state.dragEndPoint.x / canvasView.zoom - canvasView.panX;
+  const worldY = state.dragEndPoint.y / canvasView.zoom - canvasView.panY;
+  
+  const wpKey = createWirePortAtWorld(worldX, worldY);
+  if (!wpKey) {
+    cancelWireDrag(state);
+    return null;
+  }
+  
+  createWire(fromKey, fromPort, wpKey, 0);
+  
+  resolve_node(wpKey);
+  
+  if (detachedFrom) {
+    resolve_node(detachedFrom.moduleKey);
+  }
+  
+  state.draggingWire = null;
+  return wpKey;
 }
 
 
@@ -261,4 +310,13 @@ export function stopStemDrag(state) {
   if (!state.draggingStem) return;
   state.draggingStem = null;
   markEditTabAsModified();
+}
+
+function createWirePortAtWorld(worldX, worldY) {
+  const key = addModuleInstance("WIRE_PORT", worldX - 8, worldY - 8);
+  return key;
+}
+
+export function deleteWirePortAndWires(wpKey) {
+  deleteModuleAndConnections(wpKey);
 }

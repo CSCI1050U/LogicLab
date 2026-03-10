@@ -192,34 +192,50 @@
         />
       </svg>
 
-      <div
-        v-for="(module, key) in SYSTEM"
-        :key="key"
-        class="module"
-        :class="{ 'module-selected': selectedModuleKey === key }"
-        :style="getModuleStyle(module)"
-        @pointerdown="startMove(key, $event)"
-        @click="moduleSelected(key, $event)"
-      >
-        <div class="module-body" v-html="getModuleGraphic(module)"></div>
-
+      <!-- Modules -->
+      <template v-for="(module, key) in SYSTEM" :key="key">
+        <!-- Regular modules (non wire-ports) -->
         <div
-          v-for="(port, index) in getInputPorts(module)"
-          :key="'in-' + index"
-          class="port input-port"
-          @pointerdown.stop="onInputPortDown(key, index, $event)"
-          @pointerup.stop="onWireDrop(key, index, $event)"
-          :style="{ left: port.x + 'px', top: port.y + 'px' }"
-        ></div>
+          v-if="!TRUTHTABLE[module.Truth]?.isWirePort"
+          class="module"
+          :class="{ 'module-selected': selectedModuleKey === key }"
+          :style="getModuleStyle(module)"
+          @pointerdown="startMove(key, $event)"
+          @click="moduleSelected(key, $event)"
+        >
+          <div class="module-body" v-html="getModuleGraphic(module)"></div>
 
+          <div
+            v-for="(port, index) in getInputPorts(module)"
+            :key="'in-' + index"
+            class="port input-port"
+            @pointerdown.stop="onInputPortDown(key, index, $event)"
+            @pointerup.stop="onWireDrop(key, index, $event)"
+            :style="{ left: port.x + 'px', top: port.y + 'px' }"
+          ></div>
+
+          <div
+            v-for="(port, index) in getOutputPorts(module)"
+            :key="'out-' + index"
+            class="port output-port"
+            @pointerdown.stop="onPortDrag(key, index, $event)"
+            :style="{ left: port.x + 'px', top: port.y + 'px' }"
+          ></div>
+        </div>
+
+        <!-- Wire port modules (rendered as small dots) -->
         <div
-          v-for="(port, index) in getOutputPorts(module)"
-          :key="'out-' + index"
-          class="port output-port"
-          @pointerdown.stop="onPortDrag(key, index, $event)"
-          :style="{ left: port.x + 'px', top: port.y + 'px' }"
-        ></div>
-      </div>
+          v-else-if="TRUTHTABLE[module.Truth]?.isWirePort"
+          class="wire-port-module"
+          :class="{ 'module-selected': selectedModuleKey === key }"
+          :style="getWirePortStyle(module)"
+          @pointerdown.stop="onWirePortDown(key, $event)"
+          @pointerup.stop="onWirePortUp(key, $event)"
+          @click.stop="moduleSelected(key, $event)"
+        >
+          <div class="wire-port-dot" :class="{ 'wire-port-active': module.State === 1 }"></div>
+        </div>
+      </template>
 
       <div class="trash-zone" ref="trashZone">
         🗑️
@@ -264,6 +280,7 @@ import {
   moveWirePreview as wiMoveWirePreview,
   cancelWireDrag as wiCancelWireDrag,
   handleWireDrop as wiHandleWireDrop,
+  handleWireDropOnCanvas as wiHandleWireDropOnCanvas,
   getPreviewWirePath as wiGetPreviewWirePath,
   startMidpointDrag as wiStartMidpointDrag,
   moveMidpoint as wiMoveMidpoint,
@@ -337,7 +354,8 @@ export default {
       const S = 20000; // large enough to cover any viewport
       return `M -${S} -${S} H ${S} V ${S} H -${S} Z ` +
              `M ${b.x} ${b.y} V ${b.y + b.h} H ${b.x + b.w} V ${b.y} Z`;
-    }
+    },
+
   },
   mounted() {
     this.updateCanvasView();
@@ -580,7 +598,8 @@ export default {
         this.$forceUpdate();
       };
       this._wirePreviewUpHandler = () => {
-        wiCancelWireDrag(this.wireState);
+        // Dropped on empty canvas — create a wire port at endpoint
+        wiHandleWireDropOnCanvas(this.wireState);
         this._cleanupWireListeners();
         this.$forceUpdate();
       };
@@ -596,7 +615,8 @@ export default {
         this.$forceUpdate();
       };
       this._wirePreviewUpHandler = () => {
-        wiCancelWireDrag(this.wireState);
+        // Dropped on empty canvas — create a wire port at endpoint
+        wiHandleWireDropOnCanvas(this.wireState);
         this._cleanupWireListeners();
         this.$forceUpdate();
       };
@@ -611,7 +631,8 @@ export default {
         this.$forceUpdate();
       };
       this._wirePreviewUpHandler = () => {
-        wiCancelWireDrag(this.wireState);
+        // Dropped on empty canvas — create a wire port at endpoint
+        wiHandleWireDropOnCanvas(this.wireState);
         this._cleanupWireListeners();
         this.$forceUpdate();
       };
@@ -647,8 +668,7 @@ export default {
     },
 
     onWireLeave(wireId) {
-      // Only clear if we're not dragging the midpoint or stem of this wire
-      if (this.wireState.draggingMidpoint && this.wireState.draggingMidpoint.wireId === wireId) return;
+      if (this.wireState.draggingMidpoint) return;
       if (this.wireState.draggingStem) return;
       clearHoveredWire(this.wireState);
       this.$forceUpdate();
@@ -675,7 +695,7 @@ export default {
     onMidpointDrag(wireId, e) {
       wiStartMidpointDrag(this.wireState, wireId, e);
       this._midpointMoveHandler = (evt) => {
-        wiMoveMidpoint(this.wireState, evt);
+        wiMoveMidpoint(this.wireState, evt, this.$refs.canvas);
         this.$forceUpdate();
       };
       this._midpointStopHandler = () => {
@@ -688,6 +708,54 @@ export default {
       };
       window.addEventListener("pointermove", this._midpointMoveHandler);
       window.addEventListener("pointerup", this._midpointStopHandler);
+    },
+
+    // --- Wire port interaction methods ---
+
+    getWirePortStyle(module) {
+      const screenX = (module.Position.x + this.CANVAS_VIEW.panX) * this.CANVAS_VIEW.zoom;
+      const screenY = (module.Position.y + this.CANVAS_VIEW.panY) * this.CANVAS_VIEW.zoom;
+      return {
+        left: screenX + 'px',
+        top: screenY + 'px',
+        transform: `scale(${this.CANVAS_VIEW.zoom})`,
+        transformOrigin: '0 0',
+        width: '16px',
+        height: '16px'
+      };
+    },
+
+    onWirePortDown(key, e) {
+      if (e.shiftKey) {
+        e.preventDefault();
+        this.startMove(key, e);
+      } else {
+        wiStartWireDrag(this.wireState, key, 0, e, this.$refs.canvas);
+        this._wirePreviewMoveHandler = (evt) => {
+          wiMoveWirePreview(this.wireState, evt, this.$refs.canvas);
+          this.$forceUpdate();
+        };
+        this._wirePreviewUpHandler = () => {
+          wiHandleWireDropOnCanvas(this.wireState);
+          this._cleanupWireListeners();
+          this.$forceUpdate();
+        };
+        window.addEventListener("pointermove", this._wirePreviewMoveHandler);
+        window.addEventListener("pointerup", this._wirePreviewUpHandler);
+      }
+    },
+
+    onWirePortUp(key, e) {
+      if (this.activeKey === key) {
+        this.stopMove();
+        return;
+      }
+      
+      if (this.wireState.draggingWire) {
+        wiHandleWireDrop(this.wireState, key, 0);
+        this._cleanupWireListeners();
+        this.$forceUpdate();
+      }
     },
 
     _cleanupWireListeners() {
@@ -790,7 +858,8 @@ export default {
           target.closest('.port') || 
           target.closest('.wire-group') ||
           target.closest('.midpoint-control') ||
-          target.closest('.branch-dot')) {
+          target.closest('.branch-dot') ||
+          target.closest('.wire-port-module')) {
         return;
       }
       
@@ -1109,6 +1178,34 @@ export default {
 .midpoint-control:hover {
   r: 8;
   cursor: pointer;
+}
+
+.wire-port-module {
+  position: absolute;
+  z-index: 6;
+  cursor: pointer;
+}
+
+.wire-port-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--wire-off, #888);
+  border: 2px solid var(--wire-off-border, #555);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  transition: background 0.15s ease;
+}
+
+.wire-port-dot.wire-port-active {
+  background: var(--wire-on, #4caf50);
+  border-color: var(--wire-on-border, #388e3c);
+}
+
+.wire-port-module.module-selected .wire-port-dot {
+  box-shadow: 0 0 0 3px var(--select-highlight, #2196f3);
 }
 
 .branch-dot {

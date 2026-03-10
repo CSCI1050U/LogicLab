@@ -1,4 +1,4 @@
-// wireRenderer.js - Wire rendering, path computation, tree building, and branch dot logic
+// some functions created will assistance from claude ai
 
 import { getActiveWires, getActiveSystem, TRUTHTABLE, CANVAS_VIEW } from './sim.js';
 
