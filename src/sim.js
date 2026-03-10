@@ -319,8 +319,10 @@ export let CANVAS_VIEW = {
   zoom: 1.0,
   panX: 0,
   panY: 0,
-  zoomLevels: [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0],
+  zoomLevels: [0.25, 0.5, 0.75 ,1.0, 1.25 ,1.5, 1.75, 2.0],
   currentZoomIndex: 3,
+  minZoom: 0.25,
+  maxZoom: 2.0,
   // Actual pixel size of the canvas element (updated by Canvas.vue)
   canvasPixelWidth: 0,
   canvasPixelHeight: 0
@@ -764,7 +766,7 @@ export function createTab(name = null) {
       zoom: 1.0,
       panX: 0,
       panY: 0,
-      currentZoomIndex: 3
+      currentZoomIndex: 2
     }
   };
   
@@ -808,7 +810,7 @@ export function createEditTab(moduleName) {
       zoom: 1.0,
       panX: 0,
       panY: 0,
-      currentZoomIndex: 3
+      currentZoomIndex: 2
     }
   };
   
@@ -861,12 +863,12 @@ export function switchTab(tabId) {
       zoom: 1.0,
       panX: 0,
       panY: 0,
-      currentZoomIndex: 3
+      currentZoomIndex: 2
     };
     CANVAS_VIEW.zoom = 1.0;
     CANVAS_VIEW.panX = 0;
     CANVAS_VIEW.panY = 0;
-    CANVAS_VIEW.currentZoomIndex = 3;
+    CANVAS_VIEW.currentZoomIndex = 2;
   }
   
   refreshCanvas();
@@ -1121,6 +1123,55 @@ export function canZoomIn() {
 
 export function canZoomOut() {
   return CANVAS_VIEW.currentZoomIndex > 0;
+}
+
+function adjustPanForZoomAtPoint(oldZoom, newZoom, screenX, screenY) {
+  const worldX = (screenX / oldZoom) - CANVAS_VIEW.panX;
+  const worldY = (screenY / oldZoom) - CANVAS_VIEW.panY;
+  
+  CANVAS_VIEW.panX = (screenX / newZoom) - worldX;
+  CANVAS_VIEW.panY = (screenY / newZoom) - worldY;
+  
+  clampPan();
+}
+
+export function setZoomSmooth(zoomLevel, screenX = null, screenY = null) {
+  const oldZoom = CANVAS_VIEW.zoom;
+  const newZoom = Math.max(CANVAS_VIEW.minZoom, Math.min(CANVAS_VIEW.maxZoom, zoomLevel));
+  
+  if (newZoom === oldZoom) return false;
+  
+  let closestIndex = 0;
+  let minDiff = Math.abs(CANVAS_VIEW.zoomLevels[0] - newZoom);
+  for (let i = 1; i < CANVAS_VIEW.zoomLevels.length; i++) {
+    const diff = Math.abs(CANVAS_VIEW.zoomLevels[i] - newZoom);
+    if (diff < minDiff) {
+      minDiff = diff;
+      closestIndex = i;
+    }
+  }
+  CANVAS_VIEW.currentZoomIndex = closestIndex;
+  
+  if (screenX !== null && screenY !== null) {
+    adjustPanForZoomAtPoint(oldZoom, newZoom, screenX, screenY);
+  } else {
+    adjustPanForZoomChange(oldZoom, newZoom);
+  }
+  
+  CANVAS_VIEW.zoom = newZoom;
+  clampPan();
+  
+  if (TABS.activeTabId && TABS.tabs[TABS.activeTabId]) {
+    TABS.tabs[TABS.activeTabId].viewState.zoom = CANVAS_VIEW.zoom;
+    TABS.tabs[TABS.activeTabId].viewState.panX = CANVAS_VIEW.panX;
+    TABS.tabs[TABS.activeTabId].viewState.panY = CANVAS_VIEW.panY;
+    TABS.tabs[TABS.activeTabId].viewState.currentZoomIndex = CANVAS_VIEW.currentZoomIndex;
+  }
+  
+  refreshCanvas();
+  notifyViewUpdate();
+  notifyStateChanged();
+  return true;
 }
 
 export function setPan(x, y) {

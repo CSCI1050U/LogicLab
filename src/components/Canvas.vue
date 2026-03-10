@@ -269,7 +269,8 @@ import {
   refreshCanvas,
   resolve_node,
   CURRENT_NODES,
-  syncWiresToModules
+  syncWiresToModules,
+  setZoomSmooth
 } from "../sim.js";
 import { getAllRenderedWires } from "../wireRenderer.js";
 import {
@@ -377,11 +378,15 @@ export default {
     
     window.addEventListener('keydown', this.handleKeydown);
     window.addEventListener('resize', this.measureCanvas);
+    this.$refs.canvas.addEventListener('wheel', this.handleWheel, { passive: false });
   },
   
   beforeUnmount() {
     window.removeEventListener('keydown', this.handleKeydown);
     window.removeEventListener('resize', this.measureCanvas);
+    if (this.$refs.canvas) {
+      this.$refs.canvas.removeEventListener('wheel', this.handleWheel);
+    }
   },
   methods: {
     getRenderedWires() {
@@ -897,6 +902,25 @@ export default {
       window.removeEventListener('mouseup', this.stopCanvasPan);
       
       this.$refs.canvas.style.cursor = 'default';
+    },
+
+    handleWheel(e) {
+      e.preventDefault();
+      
+      // Get mouse position relative to canvas
+      const rect = this.$refs.canvas.getBoundingClientRect();
+      const screenX = e.clientX - rect.left;
+      const screenY = e.clientY - rect.top;
+      
+      // Calculate zoom change (negative deltaY = zoom in, positive = zoom out)
+      // Use a smaller multiplier for smoother zooming
+      const zoomDelta = -e.deltaY * 0.001;
+      const currentZoom = CANVAS_VIEW.zoom;
+      const newZoom = currentZoom * (1 + zoomDelta);
+      
+      // Apply smooth zoom with mouse position as center
+      setZoomSmooth(newZoom, screenX, screenY);
+      this.updateCanvasView();
     }
   }
 };
