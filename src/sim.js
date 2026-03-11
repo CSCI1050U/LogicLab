@@ -399,6 +399,7 @@ export function loadFromLocalStorage() {
     const savedData = localStorage.getItem('circuit-data');
     if (!savedData) {
       console.log('No saved data in localStorage');
+      isAppInitialized = true;
       return false;
     }
     

@@ -49,6 +49,13 @@
           style="display: none" 
           @change="handleFileSelect"
         />
+        <a href="https://forms.gle/UaHQGf81ckFcqAtH6" target="_blank" rel="noopener noreferrer" class="icon-button" title="Feedback / Info">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+          </svg>
+        </a>
         <button @click="triggerFileInput" class="icon-button" title="Import File">
           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -1116,9 +1123,12 @@ export default {
   cursor: pointer;
   font-size: 16px;
   color: var(--icon-btn-color);
+  text-decoration: none;
   transition: all 0.2s ease;
   min-width: 32px;
+  width: 38px;
   height: 28px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
