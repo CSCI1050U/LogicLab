@@ -270,7 +270,8 @@ import {
   resolve_node,
   CURRENT_NODES,
   syncWiresToModules,
-  setZoomSmooth
+  setZoomSmooth,
+  snapToGrid
 } from "../sim.js";
 import { getAllRenderedWires } from "../wireRenderer.js";
 import {
@@ -545,6 +546,12 @@ export default {
     },
 
     stopMove() {
+      // Apply snap to grid when dropping the module
+      if (this.activeKey && this.SYSTEM[this.activeKey]) {
+        const pos = this.SYSTEM[this.activeKey].Position;
+        updateModulePosition(this.activeKey, snapToGrid(pos.x), snapToGrid(pos.y));
+      }
+      
       if (this.isOverTrash && this.activeKey) {
         this.deleteModule(this.activeKey);
       }

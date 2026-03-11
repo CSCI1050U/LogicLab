@@ -966,7 +966,7 @@ if (Object.keys(TABS.tabs).length === 0) {
 }
 
 // Snap a value to the nearest quarter-grid step (grid = 25, step = 6.25)
-function snapToGrid(v, step = 5) {
+export function snapToGrid(v, step = 5) {
   return Math.round(v / step) * step;
 }
 
@@ -1007,8 +1007,8 @@ export function updateModulePosition(key, x, y) {
   const activeSystem = getActiveSystem();
   if (activeSystem[key]) {
     activeSystem[key].Position = {
-      x: snapToGrid(x),
-      y: snapToGrid(y)
+      x: x,
+      y: y
     };
     
     markEditTabAsModified();

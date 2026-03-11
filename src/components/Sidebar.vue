@@ -36,6 +36,14 @@
         >
           Delete Wire Port
         </button>
+
+        <button
+          v-if="!isWirePort"
+          @click="deleteSelectedModule"
+          class="delete-module-btn"
+        >
+          Delete Module
+        </button>
       </div>
     </div>
   </div>
@@ -121,6 +129,14 @@ export default {
 
     deleteWirePort() {
       if (this.selectedKey && this.isWirePort) {
+        deleteModuleAndConnections(this.selectedKey);
+        this.closeSidebar();
+        refreshCanvas();
+      }
+    },
+
+    deleteSelectedModule() {
+      if (this.selectedKey) {
         deleteModuleAndConnections(this.selectedKey);
         this.closeSidebar();
         refreshCanvas();
@@ -256,6 +272,18 @@ button:active {
 }
 
 .delete-wire-port-btn:hover {
+  background: #dc2626;
+  border-color: #dc2626;
+}
+
+.delete-module-btn {
+  margin-top: 12px;
+  background: #ef4444;
+  border-color: #ef4444;
+  color: #fff;
+}
+
+.delete-module-btn:hover {
   background: #dc2626;
   border-color: #dc2626;
 }
