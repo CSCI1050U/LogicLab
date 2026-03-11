@@ -203,6 +203,7 @@
           @pointerdown="startMove(key, $event)"
           @click="moduleSelected(key, $event)"
         >
+          <div v-if="module.Label" class="module-label">{{ module.Label }}</div>
           <div class="module-body" v-html="getModuleGraphic(module)"></div>
 
           <div
@@ -1173,6 +1174,26 @@ export default {
 .module-body {
   width: 100%;
   height: 100%;
+}
+
+.module-label {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--side-title-color, #444);
+  background: var(--side-detail-bg, rgba(255, 255, 255, 0.9));
+  border: 1px solid var(--side-detail-border, #ccc);
+  border-radius: 4px;
+  padding: 2px 6px;
+  pointer-events: none;
+  user-select: none;
+  margin-bottom: 4px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+  line-height: 1.3;
 }
 
 .port {

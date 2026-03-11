@@ -1,49 +1,81 @@
 <template>
-  <div class="sidebar-container" v-if="selectedModule">
-    <!-- Close Button -->
-    <button class="close-btn" @click="closeSidebar" title="Close">
-      ×
-    </button>
-    
-    <!-- Sidebar Panel -->
-    <div class="sidebar-panel">
-      <div class="module-details">
-        <h3>Module Details</h3>
-        <p><strong>Type:</strong> {{ selectedModule.Truth }}</p>
-        <p><strong>State:</strong> {{ selectedModule.State }}</p>
-        <p><strong>Name:</strong> {{ selectedKey }}</p>
+  <div>
+    <div class="sidebar-container" v-if="selectedModule">
+      <!-- Close Button -->
+      <button class="close-btn" @click="closeSidebar" title="Close">
+        ×
+      </button>
+      
+      <!-- Sidebar Panel -->
+      <div class="sidebar-panel">
+        <div class="module-details">
+          <h3>Module Details</h3>
+          <p><strong>Type:</strong> {{ selectedModule.Truth }}</p>
+          <p><strong>State:</strong> {{ selectedModule.State }}</p>
+          <p><strong>Name:</strong> {{ selectedKey }}</p>
 
-        <button
-          v-if="selectedModule.Truth === 'IN'"
-          @click="toggleInputState"
-          class="toggle-btn"
-        >
-          Toggle Input
-        </button>
-        
-        <button
-          v-if="isCreatedModule"
-          @click="editModule"
-          class="edit-module-btn"
-        >
-          Edit Module
-        </button>
+          <button
+            v-if="selectedModule.Truth === 'IN'"
+            @click="toggleInputState"
+            class="toggle-btn"
+          >
+            Toggle Input
+          </button>
+          
+          <button
+            v-if="isCreatedModule"
+            @click="editModule"
+            class="edit-module-btn"
+          >
+            Edit Module
+          </button>
 
-        <button
-          v-if="isWirePort"
-          @click="deleteWirePort"
-          class="delete-wire-port-btn"
-        >
-          Delete Wire Port
-        </button>
+          <button
+            v-if="!isWirePort"
+            @click="showLabelEditor"
+            class="label-btn"
+          >
+            {{ selectedModule.Label ? 'Edit Label' : 'Add Label' }}
+          </button>
 
-        <button
-          v-if="!isWirePort"
-          @click="deleteSelectedModule"
-          class="delete-module-btn"
-        >
-          Delete Module
-        </button>
+          <button
+            v-if="isWirePort"
+            @click="deleteWirePort"
+            class="delete-wire-port-btn"
+          >
+            Delete Wire Port
+          </button>
+
+          <button
+            v-if="!isWirePort"
+            @click="deleteSelectedModule"
+            class="delete-module-btn"
+          >
+            Delete Module
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Label Modal -->
+    <div v-if="showLabelModal" class="label-modal-overlay" @click.self="cancelLabelModal">
+      <div class="label-modal">
+        <h3>{{ selectedModule?.Label ? 'Edit Label' : 'Add Label' }}</h3>
+        <input
+          ref="labelInput"
+          v-model="labelText"
+          type="text"
+          class="label-input"
+          placeholder="Enter label..."
+          maxlength="30"
+          @keyup.enter="saveLabel"
+          @keyup.esc="cancelLabelModal"
+        />
+        <div class="label-modal-actions">
+          <button class="label-save-btn" @click="saveLabel">Save</button>
+          <button class="label-cancel-btn" @click="cancelLabelModal">Cancel</button>
+          <button v-if="selectedModule?.Label" class="label-remove-btn" @click="removeLabel">Remove</button>
+        </div>
       </div>
     </div>
   </div>
@@ -58,7 +90,8 @@ import {
   updateCurrentNodes,
   createEditTab,
   setSelectedModule,
-  deleteModuleAndConnections
+  deleteModuleAndConnections,
+  setModuleLabel
 } from '../sim.js';
 
 export default {
@@ -66,7 +99,9 @@ export default {
   data() {
     return {
       selectedModule: null,
-      selectedKey: null
+      selectedKey: null,
+      showLabelModal: false,
+      labelText: ''
     };
   },
   computed: {
@@ -141,6 +176,40 @@ export default {
         this.closeSidebar();
         refreshCanvas();
       }
+    },
+
+    showLabelEditor() {
+      this.labelText = this.selectedModule?.Label || '';
+      this.showLabelModal = true;
+      this.$nextTick(() => {
+        if (this.$refs.labelInput) {
+          this.$refs.labelInput.focus();
+          this.$refs.labelInput.select();
+        }
+      });
+    },
+
+    saveLabel() {
+      if (this.selectedKey) {
+        setModuleLabel(this.selectedKey, this.labelText.trim());
+        this.updateSelectedModuleInfo();
+      }
+      this.showLabelModal = false;
+      this.labelText = '';
+    },
+
+    cancelLabelModal() {
+      this.showLabelModal = false;
+      this.labelText = '';
+    },
+
+    removeLabel() {
+      if (this.selectedKey) {
+        setModuleLabel(this.selectedKey, '');
+        this.updateSelectedModuleInfo();
+      }
+      this.showLabelModal = false;
+      this.labelText = '';
     },
   },
 };
@@ -284,6 +353,110 @@ button:active {
 }
 
 .delete-module-btn:hover {
+  background: #dc2626;
+  border-color: #dc2626;
+}
+
+.label-btn {
+  margin-top: 12px;
+  background: #8b5cf6;
+  border-color: #8b5cf6;
+  color: #fff;
+}
+
+.label-btn:hover {
+  background: #7c3aed;
+  border-color: #7c3aed;
+}
+
+/* Label Modal */
+.label-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+}
+
+.label-modal {
+  background: var(--side-detail-bg, #fff);
+  border: 2px solid var(--side-detail-border, #ccc);
+  border-radius: 14px;
+  padding: 24px 28px;
+  min-width: 280px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+  animation: labelModalIn 0.2s ease-out;
+}
+
+@keyframes labelModalIn {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.label-modal h3 {
+  margin: 0 0 14px 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--side-title-color, #444);
+}
+
+.label-input {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 15px;
+  border: 2px solid var(--side-detail-border, #ccc);
+  border-radius: 8px;
+  background: var(--side-bg, #fff);
+  color: var(--side-text-color, #333);
+  outline: none;
+  transition: border-color 0.2s ease;
+  box-sizing: border-box;
+}
+
+.label-input:focus {
+  border-color: #8b5cf6;
+}
+
+.label-modal-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.label-save-btn {
+  flex: 1;
+  background: #8b5cf6;
+  border-color: #8b5cf6;
+  color: #fff;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+
+.label-save-btn:hover {
+  background: #7c3aed;
+  border-color: #7c3aed;
+}
+
+.label-cancel-btn {
+  flex: 1;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+
+.label-remove-btn {
+  background: #ef4444;
+  border-color: #ef4444;
+  color: #fff;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+
+.label-remove-btn:hover {
   background: #dc2626;
   border-color: #dc2626;
 }

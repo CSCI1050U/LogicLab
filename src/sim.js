@@ -987,7 +987,8 @@ export function addModuleInstance(name, x = 0, y = 0) {
     Position: {
       x: snapToGrid(x),
       y: snapToGrid(y)
-    }
+    },
+    Label: ""
   };
 
   if (name == "IN" || name == "CLOCK") {
@@ -1001,6 +1002,15 @@ export function addModuleInstance(name, x = 0, y = 0) {
   notifyStateChanged();
   
   return key;
+}
+
+export function setModuleLabel(key, label) {
+  const activeSystem = getActiveSystem();
+  if (activeSystem[key]) {
+    activeSystem[key].Label = label;
+    notifyStateChanged();
+    refreshCanvas();
+  }
 }
 
 export function updateModulePosition(key, x, y) {
