@@ -245,14 +245,14 @@ export let TRUTHTABLE = {
     "Logic": null,
     "Graphic": `
       <svg viewBox="0 0 120 150" xmlns="http://www.w3.org/2000/svg">
-        <rect x="10" y="10" width="100" height="130" rx="6" fill="#1a1a2e" stroke="#444" stroke-width="2"/>
-        <polygon points="38,25 43,20 77,20 82,25 77,30 43,30" fill="#3a1010"/>
-        <polygon points="84,28 89,33 87,62 82,67 77,62 79,33" fill="#3a1010"/>
-        <polygon points="84,73 89,78 87,107 82,112 77,107 79,78" fill="#3a1010"/>
-        <polygon points="38,115 43,110 77,110 82,115 77,120 43,120" fill="#3a1010"/>
-        <polygon points="36,73 41,78 39,107 34,112 29,107 31,78" fill="#3a1010"/>
-        <polygon points="36,28 41,33 39,62 34,67 29,62 31,33" fill="#3a1010"/>
-        <polygon points="38,70 43,65 77,65 82,70 77,75 43,75" fill="#3a1010"/>
+        <rect x="10" y="10" width="100" height="130" rx="6" fill="#909090" stroke="#aaa" stroke-width="2"/>
+        <polygon points="38,25 43,20 77,20 82,25 77,30 43,30" fill="#404040"/>
+        <polygon points="84,28 89,33 87,62 82,67 77,62 79,33" fill="#404040"/>
+        <polygon points="84,73 89,78 87,107 82,112 77,107 79,78" fill="#404040"/>
+        <polygon points="38,115 43,110 77,110 82,115 77,120 43,120" fill="#404040"/>
+        <polygon points="36,73 41,78 39,107 34,112 29,107 31,78" fill="#404040"/>
+        <polygon points="36,28 41,33 39,62 34,67 29,62 31,33" fill="#404040"/>
+        <polygon points="38,70 43,65 77,65 82,70 77,75 43,75" fill="#404040"/>
       </svg>
     `,
     "Size": { width: 120, height: 150 },
@@ -1381,28 +1381,54 @@ function tuple(arr) {
   return arr.join(",");
 }
 
+// Helper function to decode 4-bit input to 7-segment display pattern
+function decode7Segment(inputs) {
+  // Ensure we have 4 inputs
+  while (inputs.length < 4) inputs.push(0);
+  
+  // Convert 4-bit binary to decimal value (inputs[0] is MSB, inputs[3] is LSB)
+  const val = (inputs[0] << 3) | (inputs[1] << 2) | (inputs[2] << 1) | inputs[3];
+  
+  // Segment patterns for 0-9, A-F (format: [a,b,c,d,e,f,g])
+  const segMap = [
+    [1,1,1,1,1,1,0], // 0
+    [0,1,1,0,0,0,0], // 1
+    [1,1,0,1,1,0,1], // 2
+    [1,1,1,1,0,0,1], // 3
+    [0,1,1,0,0,1,1], // 4
+    [1,0,1,1,0,1,1], // 5
+    [1,0,1,1,1,1,1], // 6
+    [1,1,1,0,0,0,0], // 7
+    [1,1,1,1,1,1,1], // 8
+    [1,1,1,1,0,1,1], // 9
+    [1,1,1,0,1,1,1], // A
+    [0,0,1,1,1,1,1], // b
+    [1,0,0,1,1,1,0], // C
+    [0,1,1,1,1,0,1], // d
+    [1,0,0,1,1,1,1], // E
+    [1,0,0,0,1,1,1]  // F
+  ];
+  
+  return (val >= 0 && val <= 15) ? segMap[val] : [0,0,0,0,0,0,0];
+}
+
 function resolve_local_node(node, localSystem) {
   const moduleName = localSystem[node]["Truth"];
   const moduleDef = TRUTHTABLE[moduleName];
 
   // 7-segment display: decode 4-bit BCD to 7 segment pattern
   if (moduleName === "7SEG") {
-    const inputs = [];
+    // Create array with 4 slots, fill by port position
+    const inputs = [0, 0, 0, 0];
     for (const i of localSystem[node]["Inputs"]) {
-      if (localSystem[i.key]) {
-        inputs.push(localSystem[i.key]["State"] || 0);
-      } else {
-        inputs.push(0);
+      const portIdx = i.toPort !== undefined ? i.toPort : 0;
+      if (portIdx >= 0 && portIdx < 4) {
+        if (localSystem[i.key]) {
+          inputs[portIdx] = localSystem[i.key]["State"] || 0;
+        }
       }
     }
-    while (inputs.length < 4) inputs.push(0);
-    const val = (inputs[0] << 3) | (inputs[1] << 2) | (inputs[2] << 1) | inputs[3];
-    const segMap = [
-      [1,1,1,1,1,1,0],[0,1,1,0,0,0,0],[1,1,0,1,1,0,1],[1,1,1,1,0,0,1],
-      [0,1,1,0,0,1,1],[1,0,1,1,0,1,1],[1,0,1,1,1,1,1],[1,1,1,0,0,0,0],
-      [1,1,1,1,1,1,1],[1,1,1,1,0,1,1]
-    ];
-    localSystem[node]["State"] = (val >= 0 && val <= 9) ? segMap[val] : [0,0,0,0,0,0,0];
+    localSystem[node]["State"] = decode7Segment(inputs);
     return;
   }
   
@@ -1514,38 +1540,26 @@ function resolve_7seg(node) {
   const activeSystem = getActiveSystem();
   if (!activeSystem[node]) return;
 
-  const inputs = [];
+  // Create array with 4 slots, fill by port position
+  const inputs = [0, 0, 0, 0];
   for (const conn of activeSystem[node]["Inputs"]) {
-    const sourceNode = activeSystem[conn.key];
-    if (!sourceNode || sourceNode["State"] === undefined) {
-      inputs.push(0);
-      continue;
-    }
-    if (Array.isArray(sourceNode["State"])) {
-      const portIndex = conn.port || 0;
-      inputs.push(sourceNode["State"][portIndex]);
-    } else {
-      inputs.push(sourceNode["State"]);
+    const portIdx = conn.toPort !== undefined ? conn.toPort : 0;
+    if (portIdx >= 0 && portIdx < 4) {
+      const sourceNode = activeSystem[conn.key];
+      if (!sourceNode || sourceNode["State"] === undefined) {
+        inputs[portIdx] = 0;
+        continue;
+      }
+      if (Array.isArray(sourceNode["State"])) {
+        const sourcePortIndex = conn.port || 0;
+        inputs[portIdx] = sourceNode["State"][sourcePortIndex];
+      } else {
+        inputs[portIdx] = sourceNode["State"];
+      }
     }
   }
 
-  // Pad to 4 inputs (BCD bits)
-  while (inputs.length < 4) inputs.push(0);
-  const val = (inputs[0] << 3) | (inputs[1] << 2) | (inputs[2] << 1) | inputs[3];
-
-  const segMap = [
-    [1,1,1,1,1,1,0], // 0
-    [0,1,1,0,0,0,0], // 1
-    [1,1,0,1,1,0,1], // 2
-    [1,1,1,1,0,0,1], // 3
-    [0,1,1,0,0,1,1], // 4
-    [1,0,1,1,0,1,1], // 5
-    [1,0,1,1,1,1,1], // 6
-    [1,1,1,0,0,0,0], // 7
-    [1,1,1,1,1,1,1], // 8
-    [1,1,1,1,0,1,1]  // 9
-  ];
-  activeSystem[node]["State"] = (val >= 0 && val <= 9) ? segMap[val] : [0,0,0,0,0,0,0];
+  activeSystem[node]["State"] = decode7Segment(inputs);
 }
 
 export function resolve_node(node) {

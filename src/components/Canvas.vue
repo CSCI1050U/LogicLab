@@ -840,11 +840,11 @@ export default {
       if (module.Truth === "7SEG") {
         const seg = Array.isArray(module.State) ? module.State : [0,0,0,0,0,0,0];
         const on = "#ff2222";
-        const off = "#3a1010";
+        const off = "#404040";
         const c = seg.map(s => s === 1 ? on : off);
         svg = `
           <svg viewBox="0 0 120 150" xmlns="http://www.w3.org/2000/svg">
-            <rect x="10" y="10" width="100" height="130" rx="6" fill="#1a1a2e" stroke="#444" stroke-width="2"/>
+            <rect x="10" y="10" width="100" height="130" rx="6" fill="#909090" stroke="#aaa" stroke-width="2"/>
             <polygon points="38,25 43,20 77,20 82,25 77,30 43,30" fill="${c[0]}"/>
             <polygon points="84,28 89,33 87,62 82,67 77,62 79,33" fill="${c[1]}"/>
             <polygon points="84,73 89,78 87,107 82,112 77,107 79,78" fill="${c[2]}"/>
