@@ -1382,26 +1382,19 @@ function tuple(arr) {
 }
 
 function resolve_local_node(node, localSystem) {
-  const inputs = [];
-
-  for (const i of localSystem[node]["Inputs"]) {
-    
-    if (localSystem[i.key] && localSystem[i.key]["State"] === undefined) {
-      inputs.push(0);
-    } else if (localSystem[i.key]) {
-      inputs.push(localSystem[i.key]["State"]);
-    } else {
-      inputs.push(0);
-    }
-  }
-
-  if (inputs.length == 0 && localSystem[node]["Inputs"].length > 0) {
-  }
-
   const moduleName = localSystem[node]["Truth"];
+  const moduleDef = TRUTHTABLE[moduleName];
 
   // 7-segment display: decode 4-bit BCD to 7 segment pattern
   if (moduleName === "7SEG") {
+    const inputs = [];
+    for (const i of localSystem[node]["Inputs"]) {
+      if (localSystem[i.key]) {
+        inputs.push(localSystem[i.key]["State"] || 0);
+      } else {
+        inputs.push(0);
+      }
+    }
     while (inputs.length < 4) inputs.push(0);
     const val = (inputs[0] << 3) | (inputs[1] << 2) | (inputs[2] << 1) | inputs[3];
     const segMap = [
@@ -1413,14 +1406,44 @@ function resolve_local_node(node, localSystem) {
     return;
   }
   
-  if(TRUTHTABLE[moduleName]["Logic"]) {
-      let state = TRUTHTABLE[moduleName]["Logic"][tuple(inputs)];
-      localSystem[node]["State"] = state;
+  // Handle custom modules with subsystems (nested modules)
+  if (moduleDef && moduleDef.Subsystem) {
+    const previousState = localSystem[node]["InternalState"] || null;
+    const result = resolve_subsystem(
+      node,
+      moduleDef.Subsystem,
+      moduleDef.InputNodes,
+      moduleDef.OutputNodes,
+      previousState,
+      localSystem
+    );
+    localSystem[node]["InternalState"] = result.newState;
+    localSystem[node]["State"] = result.outputs;
+    return;
+  }
+  
+  // Handle basic logic gates
+  if(moduleDef && moduleDef["Logic"]) {
+    const inputs = [];
+    for (const i of localSystem[node]["Inputs"]) {
+      if (localSystem[i.key]) {
+        if (Array.isArray(localSystem[i.key]["State"])) {
+          const portIndex = i.port || 0;
+          inputs.push(localSystem[i.key]["State"][portIndex]);
+        } else {
+          inputs.push(localSystem[i.key]["State"]);
+        }
+      } else {
+        inputs.push(0);
+      }
+    }
+    let state = moduleDef["Logic"][tuple(inputs)];
+    localSystem[node]["State"] = state;
   }
 }
 
-function resolve_subsystem(nodeKey, subsystemDef, inputNodesList, outputNodesList, existingState) {
-  const activeSystem = getActiveSystem();
+function resolve_subsystem(nodeKey, subsystemDef, inputNodesList, outputNodesList, existingState, parentSystem = null) {
+  const activeSystem = parentSystem || getActiveSystem();
   
   let localSystem;
   if (existingState) {
