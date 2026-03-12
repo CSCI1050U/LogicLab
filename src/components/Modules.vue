@@ -78,13 +78,10 @@ export default {
     },
     
     filteredModules() {
-      if (this.selectedCategory === "All") {
-        return this.moduleSvgs;
-      }
-      
       const filtered = {};
       Object.entries(this.moduleSvgs).forEach(([name, module]) => {
-        if (module.Categories && module.Categories.includes(this.selectedCategory)) {
+        if (module.isWirePort) return;
+        if (this.selectedCategory === "All" || (module.Categories && module.Categories.includes(this.selectedCategory))) {
           filtered[name] = module;
         }
       });

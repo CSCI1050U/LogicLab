@@ -244,18 +244,18 @@ export let TRUTHTABLE = {
   "7SEG": {
     "Logic": null,
     "Graphic": `
-      <svg viewBox="0 0 120 150" xmlns="http://www.w3.org/2000/svg">
-        <rect x="10" y="10" width="100" height="130" rx="6" fill="#909090" stroke="#aaa" stroke-width="2"/>
-        <polygon points="38,25 43,20 77,20 82,25 77,30 43,30" fill="#404040"/>
-        <polygon points="84,28 89,33 87,62 82,67 77,62 79,33" fill="#404040"/>
-        <polygon points="84,73 89,78 87,107 82,112 77,107 79,78" fill="#404040"/>
-        <polygon points="38,115 43,110 77,110 82,115 77,120 43,120" fill="#404040"/>
-        <polygon points="36,73 41,78 39,107 34,112 29,107 31,78" fill="#404040"/>
-        <polygon points="36,28 41,33 39,62 34,67 29,62 31,33" fill="#404040"/>
-        <polygon points="38,70 43,65 77,65 82,70 77,75 43,75" fill="#404040"/>
+      <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+        <rect x="10" y="8" width="100" height="104" rx="6" fill="#909090" stroke="#aaa" stroke-width="2"/>
+        <polygon points="38,20 43,16 77,16 82,20 77,24 43,24" fill="#404040"/>
+        <polygon points="84,22 89,26 87,50 82,54 77,50 79,26" fill="#404040"/>
+        <polygon points="84,58 89,62 87,86 82,90 77,86 79,62" fill="#404040"/>
+        <polygon points="38,92 43,88 77,88 82,92 77,96 43,96" fill="#404040"/>
+        <polygon points="36,58 41,62 39,86 34,90 29,86 31,62" fill="#404040"/>
+        <polygon points="36,22 41,26 39,50 34,54 29,50 31,26" fill="#404040"/>
+        <polygon points="38,56 43,52 77,52 82,56 77,60 43,60" fill="#404040"/>
       </svg>
     `,
-    "Size": { width: 120, height: 150 },
+    "Size": { width: 120, height: 120 },
     "INPUT_PORTS": [
       { x: -3, y: 22 },
       { x: -3, y: 52 },
