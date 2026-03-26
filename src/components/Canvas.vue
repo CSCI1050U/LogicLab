@@ -49,12 +49,8 @@
           style="display: none" 
           @change="handleFileSelect"
         />
-        <a href="https://forms.gle/UaHQGf81ckFcqAtH6" target="_blank" rel="noopener noreferrer" class="icon-button" title="Feedback / Info">
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="8" x2="12" y2="12"></line>
-            <line x1="12" y1="16" x2="12.01" y2="16"></line>
-          </svg>
+        <a href="https://forms.gle/UaHQGf81ckFcqAtH6" target="_blank" rel="noopener noreferrer" class="icon-button feedback-button" title="Feedback Form">
+          Feedback Form
         </a>
         <button @click="triggerFileInput" class="icon-button" title="Import File">
           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1142,6 +1138,20 @@ export default {
 
 .icon-button:active {
   transform: translateY(0);
+}
+
+.feedback-button {
+  background: #dc3545;
+  color: #ffffff;
+  width: auto;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.feedback-button:hover {
+  background: #c82333;
+  color: #ffffff;
 }
 
 .canvas {
