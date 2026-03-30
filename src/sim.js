@@ -918,6 +918,99 @@ export function getAllTabs() {
   }));
 }
 
+function getSubsystemBoundaryNodes(system) {
+  const inputNodes = [];
+  const outputNodes = [];
+
+  for (const nodeKey in system) {
+    const truthType = system[nodeKey]["Truth"];
+    if (truthType === "IN") inputNodes.push(nodeKey);
+    else if (truthType === "OUT") outputNodes.push(nodeKey);
+  }
+
+  inputNodes.sort((a, b) => (system[a]?.Position?.y || 0) - (system[b]?.Position?.y || 0));
+  outputNodes.sort((a, b) => (system[a]?.Position?.y || 0) - (system[b]?.Position?.y || 0));
+
+  return { inputNodes, outputNodes };
+}
+
+function lightenColor(color, amount = 0.6) {
+  const hex = (color || '').replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(hex)) return '#c7ced1';
+
+  const r = parseInt(hex.substring(0, 2), 16);
+  const g = parseInt(hex.substring(2, 4), 16);
+  const b = parseInt(hex.substring(4, 6), 16);
+
+  const newR = Math.round(r + (255 - r) * amount);
+  const newG = Math.round(g + (255 - g) * amount);
+  const newB = Math.round(b + (255 - b) * amount);
+
+  return `#${newR.toString(16).padStart(2, '0')}${newG.toString(16).padStart(2, '0')}${newB.toString(16).padStart(2, '0')}`;
+}
+
+function extractModuleColor(moduleDef) {
+  if (moduleDef?.ModuleColor) return moduleDef.ModuleColor;
+  const graphic = moduleDef?.Graphic || '';
+  const match = graphic.match(/stroke="(#[0-9a-fA-F]{6})"/);
+  return match ? match[1] : '#455a64';
+}
+
+function buildCustomModuleVisuals(moduleName, numInputs, numOutputs, moduleColor = '#455a64') {
+  const baseHeight = 30;
+  const portSpacing = 8;
+  const maxPorts = Math.max(numInputs, numOutputs);
+  const moduleHeight = baseHeight + (maxPorts > 1 ? (maxPorts - 1) * portSpacing : 0);
+
+  const startY = 10;
+  const centerY = startY + (moduleHeight / 2);
+
+  const leftSideHeight = 30 + (numInputs * portSpacing);
+  const rightSideHeight = 30 + (numOutputs * portSpacing);
+
+  const leftTopY = centerY - (leftSideHeight / 2);
+  const leftBottomY = centerY + (leftSideHeight / 2);
+  const rightTopY = centerY - (rightSideHeight / 2);
+  const rightBottomY = centerY + (rightSideHeight / 2);
+
+  const moduleWidth = 50;
+  const leftX = 10;
+  const rightX = leftX + moduleWidth;
+
+  const inputPorts = [];
+  const outputPorts = [];
+
+  for (let i = 0; i < numInputs; i++) {
+    const portY = leftTopY + (leftSideHeight / (numInputs + 1)) * (i + 1);
+    inputPorts.push({ x: 4, y: portY - 2 });
+  }
+
+  for (let i = 0; i < numOutputs; i++) {
+    const portY = rightTopY + (rightSideHeight / (numOutputs + 1)) * (i + 1);
+    outputPorts.push({ x: 56, y: portY - 2 });
+  }
+
+  const fillColor = lightenColor(moduleColor, 0.7);
+  const shapePath = `M${leftX},${leftTopY} L${rightX},${rightTopY} L${rightX},${rightBottomY} L${leftX},${leftBottomY} Z`;
+
+  const maxHeight = Math.max(leftSideHeight, rightSideHeight);
+  const svgTopY = centerY - (maxHeight / 2) - 8;
+  const svgHeight = maxHeight + 16;
+
+  const graphic = `
+  <svg viewBox="0 ${svgTopY} 100 ${svgHeight}" xmlns="http://www.w3.org/2000/svg">
+    <path d="${shapePath}" fill="${fillColor}" stroke="${moduleColor}" stroke-width="2"/>
+    <text x="40" y="${centerY + 3}" text-anchor="middle" font-size="9" fill="#263238" font-family="Arial, sans-serif" font-weight="500">${moduleName}</text>
+  </svg>
+  `;
+
+  return {
+    graphic,
+    inputPorts,
+    outputPorts
+  };
+}
+
 export function saveEditTab() {
   const activeTab = TABS.tabs[TABS.activeTabId];
   if (!activeTab || !activeTab.isEditTab) {
@@ -931,18 +1024,42 @@ export function saveEditTab() {
     return false;
   }
 
-  
-  TRUTHTABLE[moduleName].Subsystem = JSON.parse(JSON.stringify(activeTab.SYSTEM));
+  const moduleDef = TRUTHTABLE[moduleName];
+  const subsystemCopy = JSON.parse(JSON.stringify(activeTab.SYSTEM));
+  const { inputNodes, outputNodes } = getSubsystemBoundaryNodes(activeTab.SYSTEM);
+  const moduleColor = extractModuleColor(moduleDef);
+  const visuals = buildCustomModuleVisuals(moduleName, inputNodes.length, outputNodes.length, moduleColor);
+
+  moduleDef.Subsystem = subsystemCopy;
+  moduleDef.InputNodes = inputNodes;
+  moduleDef.OutputNodes = outputNodes;
+  moduleDef.INPUT_PORTS = visuals.inputPorts;
+  moduleDef.OUTPUT_PORTS = visuals.outputPorts;
+  moduleDef.Graphic = visuals.graphic;
+  moduleDef.ModuleColor = moduleColor;
   
   // Also save wires data for the subsystem
-  TRUTHTABLE[moduleName].SubsystemWires = JSON.parse(JSON.stringify(activeTab.WIRES || {}));
-  TRUTHTABLE[moduleName].SubsystemNextWireId = activeTab.nextWireId || 1;
+  moduleDef.SubsystemWires = JSON.parse(JSON.stringify(activeTab.WIRES || {}));
+  moduleDef.SubsystemNextWireId = activeTab.nextWireId || 1;
+
+  // Reset cached internal subsystem state in existing instances so they rebuild next simulation tick
+  for (const tabData of Object.values(TABS.tabs)) {
+    if (!tabData?.SYSTEM) continue;
+    for (const instance of Object.values(tabData.SYSTEM)) {
+      if (instance?.Truth === moduleName) {
+        delete instance.InternalState;
+      }
+    }
+  }
   
   activeTab.hasUnsavedChanges = false;
   
   recalculateModuleLogic(moduleName);
   
+  notifyModuleUpdate();
   notifyTabUpdate();
+  notifyViewUpdate();
+  refreshCanvas();
   notifyStateChanged();
   
   console.log(`Module ${moduleName} has been updated`);
@@ -1392,6 +1509,10 @@ function tuple(arr) {
   return arr.join(",");
 }
 
+function normalizeSignal(value) {
+  return value === 1 ? 1 : 0;
+}
+
 // Helper function to decode 4-bit input to 7-segment display pattern
 function decode7Segment(inputs) {
   // Ensure we have 4 inputs
@@ -1466,16 +1587,16 @@ function resolve_local_node(node, localSystem) {
       if (localSystem[i.key]) {
         if (Array.isArray(localSystem[i.key]["State"])) {
           const portIndex = i.port || 0;
-          inputs.push(localSystem[i.key]["State"][portIndex]);
+          inputs.push(normalizeSignal(localSystem[i.key]["State"][portIndex]));
         } else {
-          inputs.push(localSystem[i.key]["State"]);
+          inputs.push(normalizeSignal(localSystem[i.key]["State"]));
         }
       } else {
         inputs.push(0);
       }
     }
-    let state = moduleDef["Logic"][tuple(inputs)];
-    localSystem[node]["State"] = state;
+    const state = moduleDef["Logic"][tuple(inputs)];
+    localSystem[node]["State"] = state !== undefined ? state : 0;
   }
 }
 
@@ -1490,28 +1611,35 @@ function resolve_subsystem(nodeKey, subsystemDef, inputNodesList, outputNodesLis
   }
 
   const globalInputs = activeSystem[nodeKey]["Inputs"];
-  
-  for (let i = 0; i < inputNodesList.length; i++) {
-    let localInputID = inputNodesList[i];
-    let val = 0;
 
-    if (globalInputs[i]) {
-      let driverKey = globalInputs[i].key;
-      let driverNode = activeSystem[driverKey];
-      
-      if (driverNode && driverNode.State !== null) {
-        if(Array.isArray(driverNode.State)) {
-           let portIdx = globalInputs[i].port || 0;
-           val = driverNode.State[portIdx];
-        } else {
-           val = driverNode.State;
-        }
+  for (let i = 0; i < inputNodesList.length; i++) {
+    const localInputID = inputNodesList[i];
+    if (localSystem[localInputID]) {
+      localSystem[localInputID]["State"] = 0;
+    }
+  }
+
+  for (let i = 0; i < globalInputs.length; i++) {
+    const conn = globalInputs[i];
+    const localPortIndex = conn.toPort !== undefined ? conn.toPort : i;
+    if (localPortIndex < 0 || localPortIndex >= inputNodesList.length) continue;
+
+    const localInputID = inputNodesList[localPortIndex];
+    if (!localSystem[localInputID]) continue;
+
+    let val = 0;
+    const driverNode = activeSystem[conn.key];
+
+    if (driverNode) {
+      if (Array.isArray(driverNode.State)) {
+        const portIdx = conn.port || 0;
+        val = normalizeSignal(driverNode.State[portIdx]);
+      } else {
+        val = normalizeSignal(driverNode.State);
       }
     }
 
-    if (localSystem[localInputID]) {
-      localSystem[localInputID]["State"] = val;
-    }
+    localSystem[localInputID]["State"] = val;
   }
 
   const MAX_SUB_STEPS = 20;
@@ -1534,7 +1662,7 @@ function resolve_subsystem(nodeKey, subsystemDef, inputNodesList, outputNodesLis
   let finalOutputs = [];
   for (const outID of outputNodesList) {
     if (localSystem[outID]) {
-      finalOutputs.push(localSystem[outID]["State"]);
+      finalOutputs.push(normalizeSignal(localSystem[outID]["State"]));
     } else {
       finalOutputs.push(0);
     }
@@ -1557,15 +1685,15 @@ function resolve_7seg(node) {
     const portIdx = conn.toPort !== undefined ? conn.toPort : 0;
     if (portIdx >= 0 && portIdx < 4) {
       const sourceNode = activeSystem[conn.key];
-      if (!sourceNode || sourceNode["State"] === undefined) {
+      if (!sourceNode || sourceNode["State"] == null) {
         inputs[portIdx] = 0;
         continue;
       }
       if (Array.isArray(sourceNode["State"])) {
         const sourcePortIndex = conn.port || 0;
-        inputs[portIdx] = sourceNode["State"][sourcePortIndex];
+        inputs[portIdx] = normalizeSignal(sourceNode["State"][sourcePortIndex]);
       } else {
-        inputs[portIdx] = sourceNode["State"];
+        inputs[portIdx] = normalizeSignal(sourceNode["State"]);
       }
     }
   }
@@ -1608,26 +1736,26 @@ export function resolve_node(node) {
     for (const conn of activeSystem[node]["Inputs"]) {
       const sourceNode = activeSystem[conn.key];
 
-      if (!sourceNode || sourceNode["State"] === undefined) {
+      if (!sourceNode || sourceNode["State"] == null) {
         inputs.push(0);
         continue;
       }
 
       if (Array.isArray(sourceNode["State"])) {
         const portIndex = conn.port || 0; 
-        inputs.push(sourceNode["State"][portIndex]); 
+        inputs.push(normalizeSignal(sourceNode["State"][portIndex])); 
       } else {
-        inputs.push(sourceNode["State"]);
+        inputs.push(normalizeSignal(sourceNode["State"]));
       }
     }
 
     if (inputs.length == 0) {
-      inputs.push(activeSystem[node]["State"]);
+      inputs.push(normalizeSignal(activeSystem[node]["State"]));
     }
 
     if (moduleDef["Logic"]) {
-      let state = moduleDef["Logic"][tuple(inputs)];
-      activeSystem[node]["State"] = state;
+      const state = moduleDef["Logic"][tuple(inputs)];
+      activeSystem[node]["State"] = state !== undefined ? state : 0;
     }
   }
 }
@@ -1721,19 +1849,9 @@ export function createModule(moduleName, moduleColor = '#455a64') {
   const activeSystem = getActiveSystem();
   const activeNodes = getActiveCurrentNodes();
   
-  let inputGates = [];
-  let outputGates = [];
-
-  for (const node in activeSystem) {
-    const truthType = activeSystem[node]["Truth"];
-    if (truthType === "IN") inputGates.push(node);
-    else if (truthType === "OUT") outputGates.push(node);
-  }
+  const { inputNodes: inputGates, outputNodes: outputGates } = getSubsystemBoundaryNodes(activeSystem);
 
   if (inputGates.length === 0 && outputGates.length === 0) return null;
-
-  inputGates.sort((a, b) => activeSystem[a].Position.y - activeSystem[b].Position.y);
-  outputGates.sort((a, b) => activeSystem[a].Position.y - activeSystem[b].Position.y);
 
   const subsystemStructure = JSON.parse(JSON.stringify(activeSystem));
   const subsystemWires = JSON.parse(JSON.stringify(getActiveWires()));
@@ -1742,68 +1860,7 @@ export function createModule(moduleName, moduleColor = '#455a64') {
   const numOutputs = outputGates.length;
   
   const logic = {}; 
-  
-  const baseHeight = 30;
-  const portSpacing = 8;
-  const maxPorts = Math.max(numInputs, numOutputs);
-  const moduleHeight = baseHeight + (maxPorts > 1 ? (maxPorts - 1) * portSpacing : 0);
-  
-  const startY = 10;
-  const endY = startY + moduleHeight;
-  const centerY = startY + (moduleHeight / 2);
-
-  const leftSideHeight = 30 + (numInputs * portSpacing);
-  const rightSideHeight = 30 + (numOutputs * portSpacing);
-  
-  const leftTopY = centerY - (leftSideHeight / 2);
-  const leftBottomY = centerY + (leftSideHeight / 2);
-  const rightTopY = centerY - (rightSideHeight / 2);
-  const rightBottomY = centerY + (rightSideHeight / 2);
-  
-  const moduleWidth = 50;
-  const leftX = 10;
-  const rightX = leftX + moduleWidth;
-  
-  const inputPorts = [];
-  const outputPorts = [];
-
-  for(let i = 0; i < numInputs; i++) {
-    const portY = leftTopY + (leftSideHeight / (numInputs + 1)) * (i + 1);
-    inputPorts.push({ x: 4, y: portY -2 });
-  }
-
-  for(let i = 0; i < numOutputs; i++) {
-    const portY = rightTopY + (rightSideHeight / (numOutputs + 1)) * (i + 1);
-    outputPorts.push({ x: 56, y: portY -2 });
-  }
-
-  function lightenColor(color, amount = 0.6) {
-    const hex = color.replace('#', '');
-    const r = parseInt(hex.substring(0, 2), 16);
-    const g = parseInt(hex.substring(2, 4), 16);
-    const b = parseInt(hex.substring(4, 6), 16);
-    
-    const newR = Math.round(r + (255 - r) * amount);
-    const newG = Math.round(g + (255 - g) * amount);
-    const newB = Math.round(b + (255 - b) * amount);
-    
-    return `#${newR.toString(16).padStart(2, '0')}${newG.toString(16).padStart(2, '0')}${newB.toString(16).padStart(2, '0')}`;
-  }
-
-  const fillColor = lightenColor(moduleColor, 0.7);
-  
-  let shapePath = `M${leftX},${leftTopY} L${rightX},${rightTopY} L${rightX},${rightBottomY} L${leftX},${leftBottomY} Z`;
-
-  const maxHeight = Math.max(leftSideHeight, rightSideHeight);
-  const svgTopY = centerY - (maxHeight / 2) - 8;
-  const svgHeight = maxHeight + 16;
-  
-  const graphic = `
-  <svg viewBox="0 ${svgTopY} 100 ${svgHeight}" xmlns="http://www.w3.org/2000/svg">
-    <path d="${shapePath}" fill="${fillColor}" stroke="${moduleColor}" stroke-width="2"/>
-    <text x="40" y="${centerY + 3}" text-anchor="middle" font-size="9" fill="#263238" font-family="Arial, sans-serif" font-weight="500">${moduleName}</text>
-  </svg>
-  `;
+  const visuals = buildCustomModuleVisuals(moduleName, numInputs, numOutputs, moduleColor);
 
   const newModuleDefinition = {
     "Logic": logic,
@@ -1812,9 +1869,10 @@ export function createModule(moduleName, moduleColor = '#455a64') {
     "SubsystemNextWireId": subsystemNextWireId,
     "InputNodes": inputGates,
     "OutputNodes": outputGates,
-    "Graphic": graphic,
-    "INPUT_PORTS": inputPorts,
-    "OUTPUT_PORTS": outputPorts,
+    "Graphic": visuals.graphic,
+    "INPUT_PORTS": visuals.inputPorts,
+    "OUTPUT_PORTS": visuals.outputPorts,
+    "ModuleColor": moduleColor,
     "Categories": ["Custom Modules"]
   };
 
