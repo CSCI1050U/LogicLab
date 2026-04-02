@@ -1,62 +1,58 @@
 <template>
-  <div>
-    <div class="sidebar-container" v-if="selectedModule">
-      <!-- Close Button -->
+  <div
+    v-if="selectedModule"
+    class="sidebar-panel"
+  >
+    <!-- Sidebar Panel -->
+    <div class="module-details">
       <button class="close-btn" @click="closeSidebar" title="Close">
         ×
       </button>
-      
-      <!-- Sidebar Panel -->
-      <div class="sidebar-panel">
-        <div class="module-details">
-          <h3>Module Details</h3>
-          <p><strong>Type:</strong> {{ selectedModule.Truth }}</p>
-          <p><strong>State:</strong> {{ selectedModule.State }}</p>
-          <p><strong>Name:</strong> {{ selectedKey }}</p>
 
-          <button
-            v-if="selectedModule.Truth === 'IN'"
-            @click="toggleInputState"
-            class="toggle-btn"
-          >
-            Toggle Input
-          </button>
-          
-          <button
-            v-if="isCreatedModule"
-            @click="editModule"
-            class="edit-module-btn"
-          >
-            Edit Module
-          </button>
+      <h3>Module Details</h3>
+      <p><strong>Type:</strong> {{ selectedModule.Truth }}</p>
+      <p><strong>State:</strong> {{ selectedModule.State }}</p>
 
-          <button
-            v-if="!isWirePort"
-            @click="showLabelEditor"
-            class="label-btn"
-          >
-            {{ selectedModule.Label ? 'Edit Label' : 'Add Label' }}
-          </button>
+      <button
+        v-if="selectedModule.Truth === 'IN'"
+        @click="toggleInputState"
+        class="toggle-btn"
+      >
+        Toggle Input
+      </button>
 
-          <button
-            v-if="isWirePort"
-            @click="deleteWirePort"
-            class="delete-wire-port-btn"
-          >
-            Delete Wire Port
-          </button>
+      <button
+        v-if="isCreatedModule"
+        @click="editModule"
+        class="edit-module-btn"
+      >
+        Edit Module
+      </button>
 
-          <button
-            v-if="!isWirePort"
-            @click="deleteSelectedModule"
-            class="delete-module-btn"
-          >
-            Delete Module
-          </button>
-        </div>
-      </div>
+      <button
+        v-if="!isWirePort"
+        @click="showLabelEditor"
+        class="label-btn"
+      >
+        {{ selectedModule.Label ? 'Edit Label' : 'Add Label' }}
+      </button>
+
+      <button
+        v-if="isWirePort"
+        @click="deleteWirePort"
+        class="delete-wire-port-btn"
+      >
+        Delete Wire Port
+      </button>
+
+      <button
+        v-if="!isWirePort"
+        @click="deleteSelectedModule"
+        class="delete-module-btn"
+      >
+        Delete Module
+      </button>
     </div>
-
     <!-- Label Modal -->
     <div v-if="showLabelModal" class="label-modal-overlay" @click.self="cancelLabelModal">
       <div class="label-modal">
@@ -217,19 +213,28 @@ export default {
 
 <style scoped>
 
-.sidebar-container {
+.sidebar-panel {
   position: absolute;
   top: 50%;
   right: 16px;
   transform: translateY(-50%);
   z-index: 900;
   animation: slideLeft 0.3s ease-out;
+  background: var(--side-bg);
+  backdrop-filter: blur(2px);
+  border: 2px solid var(--side-border);
+  border-radius: 16px;
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.12);
+  width: 200px;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 12px;
 }
 
 .close-btn {
-  position: absolute;
-  top: 8px;
-  right: 8px;
+  display: block;
+  margin-left: auto;
+  margin-bottom: 10px;
   background: var(--side-close-bg);
   border: 2px solid var(--side-close-border);
   border-radius: 50%;
@@ -243,7 +248,6 @@ export default {
   color: var(--side-close-color);
   cursor: pointer;
   transition: all 0.2s ease;
-  z-index: 10;
   padding: 0;
   line-height: 1;
 }
@@ -253,18 +257,6 @@ export default {
   border-color: #ff4757;
   color: white;
   transform: scale(1.1);
-}
-
-.sidebar-panel {
-  background: var(--side-bg);
-  backdrop-filter: blur(2px);
-  border: 2px solid var(--side-border);
-  border-radius: 16px;
-  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.12);
-  width: 200px;
-  max-height: 70vh;
-  overflow-y: auto;
-  padding: 40px 12px 12px 12px;
 }
 
 @keyframes slideLeft {
@@ -500,14 +492,11 @@ button:active {
 
 
 @media (max-width: 768px) {
-  .sidebar-container {
-    right: 8px;
-  }
-  
   .sidebar-panel {
+    right: 8px;
     width: 240px;
     max-height: 60vh;
-    padding: 40px 12px 12px 12px;
+    padding: 12px;
   }
   
   .close-btn {
@@ -526,10 +515,6 @@ button:active {
   .sidebar-panel {
     width: calc(100vw - 40px);
     right: 20px;
-  }
-  
-  .sidebar-container {
-    right: 4px;
   }
 }
 </style>

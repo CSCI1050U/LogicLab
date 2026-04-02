@@ -918,14 +918,52 @@ export function getAllTabs() {
   }));
 }
 
-function getSubsystemBoundaryNodes(system) {
+function getSubsystemBoundaryNodes(system, wires = null) {
   const inputNodes = [];
   const outputNodes = [];
+  const outputSeen = new Set();
+
+  const addOutputNode = (nodeKey) => {
+    if (!nodeKey || outputSeen.has(nodeKey)) return;
+    if (!system[nodeKey]) return;
+    outputSeen.add(nodeKey);
+    outputNodes.push(nodeKey);
+  };
 
   for (const nodeKey in system) {
     const truthType = system[nodeKey]["Truth"];
-    if (truthType === "IN") inputNodes.push(nodeKey);
-    else if (truthType === "OUT") outputNodes.push(nodeKey);
+    if (truthType === "IN" || truthType === "CLOCK") {
+      inputNodes.push(nodeKey);
+    } else if (truthType === "OUT") {
+      addOutputNode(nodeKey);
+    }
+  }
+
+  // Treat 7SEG as a boundary output source by exposing the signals wired into it.
+  // Output order follows 7SEG input port index (0..3), and only connected ports are included.
+  for (const [nodeKey, node] of Object.entries(system)) {
+    if (node?.Truth !== "7SEG") continue;
+
+    const sourcesByPort = [null, null, null, null];
+
+    if (wires && typeof wires === 'object') {
+      for (const wire of Object.values(wires)) {
+        if (!wire?.target || wire.target.moduleKey !== nodeKey) continue;
+        const portIndex = wire.target.portIndex ?? 0;
+        if (portIndex < 0 || portIndex > 3) continue;
+        sourcesByPort[portIndex] = wire.source?.moduleKey || null;
+      }
+    } else if (Array.isArray(node.Inputs)) {
+      for (const conn of node.Inputs) {
+        const portIndex = conn?.toPort ?? 0;
+        if (portIndex < 0 || portIndex > 3) continue;
+        sourcesByPort[portIndex] = conn?.key || null;
+      }
+    }
+
+    for (let portIndex = 0; portIndex < 4; portIndex++) {
+      addOutputNode(sourcesByPort[portIndex]);
+    }
   }
 
   inputNodes.sort((a, b) => (system[a]?.Position?.y || 0) - (system[b]?.Position?.y || 0));
@@ -1026,7 +1064,7 @@ export function saveEditTab() {
 
   const moduleDef = TRUTHTABLE[moduleName];
   const subsystemCopy = JSON.parse(JSON.stringify(activeTab.SYSTEM));
-  const { inputNodes, outputNodes } = getSubsystemBoundaryNodes(activeTab.SYSTEM);
+  const { inputNodes, outputNodes } = getSubsystemBoundaryNodes(activeTab.SYSTEM, activeTab.WIRES);
   const moduleColor = extractModuleColor(moduleDef);
   const visuals = buildCustomModuleVisuals(moduleName, inputNodes.length, outputNodes.length, moduleColor);
 
@@ -1849,7 +1887,7 @@ export function createModule(moduleName, moduleColor = '#455a64') {
   const activeSystem = getActiveSystem();
   const activeNodes = getActiveCurrentNodes();
   
-  const { inputNodes: inputGates, outputNodes: outputGates } = getSubsystemBoundaryNodes(activeSystem);
+  const { inputNodes: inputGates, outputNodes: outputGates } = getSubsystemBoundaryNodes(activeSystem, getActiveWires());
 
   if (inputGates.length === 0 && outputGates.length === 0) return null;
 
