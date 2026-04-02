@@ -1423,6 +1423,10 @@ export function importData(file) {
     try {
       const contents = e.target.result;
       const data = JSON.parse(contents);
+
+      const modulesAreExactlyEqual = (a, b) => {
+        return JSON.stringify(a) === JSON.stringify(b);
+      };
       
       // Validate imported data
       if (!data || typeof data !== 'object') {
@@ -1436,6 +1440,12 @@ export function importData(file) {
         const skippedModules = [];
         
         for (const [key, value] of Object.entries(data.customModules)) {
+          // Skip if an identical module already exists under the same name
+          if (TRUTHTABLE[key] && modulesAreExactlyEqual(TRUTHTABLE[key], value)) {
+            skippedModules.push(key);
+            continue;
+          }
+
           // Only import if module doesn't already exist
           if (!TRUTHTABLE[key]) {
             TRUTHTABLE[key] = value;

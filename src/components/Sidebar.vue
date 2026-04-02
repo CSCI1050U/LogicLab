@@ -1,58 +1,61 @@
 <template>
-  <div
-    v-if="selectedModule"
-    class="sidebar-panel"
-  >
-    <!-- Sidebar Panel -->
-    <div class="module-details">
-      <button class="close-btn" @click="closeSidebar" title="Close">
-        ×
-      </button>
+  <div>
+    <div
+      v-if="selectedModule"
+      class="sidebar-panel"
+    >
+      <!-- Sidebar Panel -->
+      <div class="module-details">
+        <button class="close-btn" @click="closeSidebar" title="Close">
+          ×
+        </button>
 
-      <h3>Module Details</h3>
-      <p><strong>Type:</strong> {{ selectedModule.Truth }}</p>
-      <p><strong>State:</strong> {{ selectedModule.State }}</p>
+        <h3>Module Details</h3>
+        <p><strong>Type:</strong> {{ selectedModule.Truth }}</p>
+        <p><strong>State:</strong> {{ selectedModule.State }}</p>
 
-      <button
-        v-if="selectedModule.Truth === 'IN'"
-        @click="toggleInputState"
-        class="toggle-btn"
-      >
-        Toggle Input
-      </button>
+        <button
+          v-if="selectedModule.Truth === 'IN'"
+          @click="toggleInputState"
+          class="toggle-btn"
+        >
+          Toggle Input
+        </button>
 
-      <button
-        v-if="isCreatedModule"
-        @click="editModule"
-        class="edit-module-btn"
-      >
-        Edit Module
-      </button>
+        <button
+          v-if="isCreatedModule"
+          @click="editModule"
+          class="edit-module-btn"
+        >
+          Edit Module
+        </button>
 
-      <button
-        v-if="!isWirePort"
-        @click="showLabelEditor"
-        class="label-btn"
-      >
-        {{ selectedModule.Label ? 'Edit Label' : 'Add Label' }}
-      </button>
+        <button
+          v-if="!isWirePort"
+          @click="showLabelEditor"
+          class="label-btn"
+        >
+          {{ selectedModule.Label ? 'Edit Label' : 'Add Label' }}
+        </button>
 
-      <button
-        v-if="isWirePort"
-        @click="deleteWirePort"
-        class="delete-wire-port-btn"
-      >
-        Delete Wire Port
-      </button>
+        <button
+          v-if="isWirePort"
+          @click="deleteWirePort"
+          class="delete-wire-port-btn"
+        >
+          Delete Wire Port
+        </button>
 
-      <button
-        v-if="!isWirePort"
-        @click="deleteSelectedModule"
-        class="delete-module-btn"
-      >
-        Delete Module
-      </button>
+        <button
+          v-if="!isWirePort"
+          @click="deleteSelectedModule"
+          class="delete-module-btn"
+        >
+          Delete Module
+        </button>
+      </div>
     </div>
+
     <!-- Label Modal -->
     <div v-if="showLabelModal" class="label-modal-overlay" @click.self="cancelLabelModal">
       <div class="label-modal">
