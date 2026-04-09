@@ -39,6 +39,45 @@
             @dragstart="onDragStart(name, $event)"
             :title="name"
           >
+            <div
+              v-if="isCustomModule(object)"
+              class="module-options"
+              @click.stop
+              @mousedown.stop
+            >
+              <button
+                class="module-options-trigger"
+                type="button"
+                :aria-label="`Module options for ${name}`"
+                :title="`Options for ${name}`"
+                draggable="false"
+                @click.stop="toggleModuleMenu(name)"
+                @mousedown.stop
+              >
+                ⋮
+              </button>
+              <div
+                v-if="activeModuleMenu === name"
+                class="module-options-menu"
+                @click.stop
+                @mousedown.stop
+              >
+                <button
+                  class="module-options-item"
+                  type="button"
+                  @click.stop="editModuleFromMenu(name)"
+                >
+                  Edit module
+                </button>
+                <button
+                  class="module-options-item"
+                  type="button"
+                  @click.stop="deleteModuleFromMenu(name)"
+                >
+                  Delete module
+                </button>
+              </div>
+            </div>
             <div class="module-graphic" v-html="object.Graphic"></div>
             <div class="module-name">{{ name }}</div>
           </div>
@@ -59,7 +98,7 @@
 </template>
 
 <script>
-import { TRUTHTABLE, registerModuleUpdateCallback, CANVAS_VIEW } from "../sim.js";
+import { TRUTHTABLE, registerModuleUpdateCallback, CANVAS_VIEW, createEditTab, deleteCustomModuleEverywhere } from "../sim.js";
 
 export default {
   name: "Modules",
@@ -69,7 +108,9 @@ export default {
       isCollapsed: false,
       selectedCategory: "All",
       scrollOffset: 0,
-      dragImageElement: null
+      maxVisibleModules: 7,
+      dragImageElement: null,
+      activeModuleMenu: null
     };
   },
   computed: {
@@ -92,10 +133,6 @@ export default {
       return Object.entries(this.filteredModules);
     },
     
-    maxVisibleModules() {
-      return 7;
-    },
-    
     canScrollLeft() {
       return this.scrollOffset > 0;
     },
@@ -110,6 +147,15 @@ export default {
   },
   mounted() {
     registerModuleUpdateCallback(() => this.refreshModules());
+    document.addEventListener("click", this.closeModuleMenu);
+    window.addEventListener("resize", this.updateVisibleModules);
+    this.$nextTick(() => {
+      this.updateVisibleModules();
+    });
+  },
+  beforeUnmount() {
+    document.removeEventListener("click", this.closeModuleMenu);
+    window.removeEventListener("resize", this.updateVisibleModules);
   },
   methods: {
     toggleCollapse() {
@@ -165,6 +211,72 @@ export default {
     refreshModules() {
       this.moduleSvgs = { ...TRUTHTABLE };
       this.scrollOffset = 0;
+      this.activeModuleMenu = null;
+      this.$nextTick(() => {
+        this.updateVisibleModules();
+      });
+    },
+
+    updateVisibleModules() {
+      const grid = this.$el?.querySelector('.modules-grid');
+      if (!grid) {
+        return;
+      }
+
+      const computedStyle = window.getComputedStyle(grid);
+      const paddingLeft = parseFloat(computedStyle.paddingLeft) || 0;
+      const paddingRight = parseFloat(computedStyle.paddingRight) || 0;
+      const gap = parseFloat(computedStyle.columnGap || computedStyle.gap) || 0;
+
+      const firstItem = grid.querySelector('.module-item');
+      let moduleWidth = firstItem
+        ? firstItem.getBoundingClientRect().width
+        : 0;
+
+      if (!moduleWidth) {
+        if (window.matchMedia("(max-width: 768px)").matches) {
+          moduleWidth = 59;
+        } else if (window.matchMedia("(max-width: 900px)").matches) {
+          moduleWidth = 69;
+        } else {
+          moduleWidth = 74;
+        }
+      }
+
+      const availableWidth = Math.max(0, grid.clientWidth - paddingLeft - paddingRight);
+      const slotWidth = moduleWidth + gap;
+      const visibleCount = slotWidth > 0
+        ? Math.max(1, Math.floor((availableWidth + gap) / slotWidth))
+        : 1;
+
+      this.maxVisibleModules = visibleCount;
+
+      const maxOffset = Math.max(0, this.filteredModulesArray.length - this.maxVisibleModules);
+      if (this.scrollOffset > maxOffset) {
+        this.scrollOffset = maxOffset;
+      }
+    },
+
+    isCustomModule(module) {
+      return !!(module?.Subsystem || module?.Categories?.includes("Custom Modules"));
+    },
+
+    toggleModuleMenu(name) {
+      this.activeModuleMenu = this.activeModuleMenu === name ? null : name;
+    },
+
+    closeModuleMenu() {
+      this.activeModuleMenu = null;
+    },
+
+    editModuleFromMenu(name) {
+      this.activeModuleMenu = null;
+      createEditTab(name);
+    },
+
+    deleteModuleFromMenu(name) {
+      this.activeModuleMenu = null;
+      deleteCustomModuleEverywhere(name);
     },
     
     scrollLeft() {
@@ -196,6 +308,15 @@ export default {
   watch: {
     selectedCategory() {
       this.scrollOffset = 0;
+      this.$nextTick(() => {
+        this.updateVisibleModules();
+      });
+    },
+
+    filteredModulesArray() {
+      this.$nextTick(() => {
+        this.updateVisibleModules();
+      });
     }
   }
 };
@@ -352,19 +473,78 @@ export default {
   background: var(--mod-item-bg);
   border: 2px solid var(--mod-item-border);
   border-radius: 10px;
-  width: 70px;
+  width: 74px;
   height: 80px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: 4px;
+  padding: 4px 5px;
   transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
   cursor: grab;
   user-select: none;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
   flex-shrink: 0;
   position: relative;
+}
+
+.module-options {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 12;
+}
+
+.module-options-trigger {
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--mod-item-border);
+  border-radius: 6px;
+  background: var(--mod-tab-row-bg);
+  opacity: 1;
+  color: var(--mod-name-color);
+  font-size: 13px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.module-options-trigger:hover {
+  background: var(--mod-item-hover-bg);
+  border-color: var(--mod-item-hover-border);
+}
+
+.module-options-menu {
+  position: absolute;
+  top: 20px;
+  right: 0;
+  min-width: 96px;
+  background: var(--mod-tab-row-bg);
+  opacity: 1;
+  border: 1px solid var(--mod-panel-border);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+  padding: 4px;
+  backdrop-filter: none;
+}
+
+.module-options-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--mod-name-color);
+  font-size: 11px;
+  text-align: left;
+  border-radius: 6px;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+
+.module-options-item:hover {
+  background: var(--mod-item-hover-bg);
 }
 
 .module-graphic {
@@ -396,7 +576,7 @@ export default {
   text-overflow: ellipsis;
   white-space: nowrap;
   width: 100%;
-  max-width: 62px;
+  max-width: 66px;
 }
 
 .module-item:hover {
@@ -467,7 +647,7 @@ export default {
   }
   
   .module-item {
-    width: 65px;
+    width: 69px;
     height: 75px;
   }
   
@@ -496,13 +676,13 @@ export default {
   }
   
   .module-item {
-    width: 55px;
+    width: 59px;
     height: 65px;
   }
   
   .module-name {
     font-size: 9px;
-    max-width: 51px;
+    max-width: 55px;
   }
   
   .modules-content {

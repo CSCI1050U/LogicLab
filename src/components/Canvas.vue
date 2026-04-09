@@ -1266,7 +1266,7 @@ export default {
   height: 10px;
   background: #777;
   border-radius: 50%;
-  border: 1px solid #555;
+  border: 2px solid #555;
   cursor: pointer;
   transition: all 0.15s ease;
   z-index: 10;

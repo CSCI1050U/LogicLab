@@ -1990,6 +1990,127 @@ export function createModule(moduleName, moduleColor = '#455a64') {
   return moduleName;
 }
 
+function removeModuleInstancesFromSystem(system, wires, moduleName) {
+  if (!system || !wires) return 0;
+
+  const keysToRemove = new Set(
+    Object.keys(system).filter(key => system[key]?.Truth === moduleName)
+  );
+
+  if (keysToRemove.size === 0) return 0;
+
+  for (const [wireId, wire] of Object.entries(wires)) {
+    if (keysToRemove.has(wire.source.moduleKey) || keysToRemove.has(wire.target.moduleKey)) {
+      delete wires[wireId];
+    }
+  }
+
+  const existingWireIds = new Set(Object.keys(wires));
+  for (const wire of Object.values(wires)) {
+    if (wire.parentWireId && !existingWireIds.has(wire.parentWireId)) {
+      wire.parentWireId = null;
+      wire.branchT = null;
+    }
+  }
+
+  for (const key of keysToRemove) {
+    delete system[key];
+  }
+
+  return keysToRemove.size;
+}
+
+function syncWiresToSystem(system, wires) {
+  if (!system || !wires) return;
+
+  for (const key in system) {
+    system[key].Inputs = [];
+    system[key].Outputs = [];
+  }
+
+  for (const [wireId, wire] of Object.entries(wires)) {
+    const srcModule = system[wire.source.moduleKey];
+    const tgtModule = system[wire.target.moduleKey];
+    if (!srcModule || !tgtModule) continue;
+
+    srcModule.Outputs.push({
+      key: wire.target.moduleKey,
+      port: wire.target.portIndex,
+      fromPort: wire.source.portIndex,
+      midXOffset: wire.midXOffset || 0,
+      wireId: wireId
+    });
+
+    tgtModule.Inputs.push({
+      key: wire.source.moduleKey,
+      port: wire.source.portIndex,
+      toPort: wire.target.portIndex,
+      wireId: wireId
+    });
+  }
+}
+
+export function deleteCustomModuleEverywhere(moduleName) {
+  const moduleDef = TRUTHTABLE[moduleName];
+  if (!moduleDef || !moduleDef.Subsystem) {
+    return false;
+  }
+
+  for (const tabData of Object.values(TABS.tabs)) {
+    if (!tabData?.SYSTEM) continue;
+    if (!tabData.WIRES) tabData.WIRES = {};
+
+    removeModuleInstancesFromSystem(tabData.SYSTEM, tabData.WIRES, moduleName);
+    syncWiresToSystem(tabData.SYSTEM, tabData.WIRES);
+
+    if (Array.isArray(tabData.CURRENT_NODES)) {
+      tabData.CURRENT_NODES = tabData.CURRENT_NODES.filter(key => !!tabData.SYSTEM[key]);
+    }
+  }
+
+  for (const [key, value] of Object.entries(TRUTHTABLE)) {
+    if (key === moduleName || !value?.Subsystem) continue;
+
+    if (!value.SubsystemWires) {
+      value.SubsystemWires = {};
+    }
+
+    removeModuleInstancesFromSystem(value.Subsystem, value.SubsystemWires, moduleName);
+    syncWiresToSystem(value.Subsystem, value.SubsystemWires);
+  }
+
+  delete TRUTHTABLE[moduleName];
+
+  const tabsToDelete = [];
+  for (const [tabId, tabData] of Object.entries(TABS.tabs)) {
+    if (tabData?.isEditTab && tabData.originalModuleName === moduleName) {
+      tabsToDelete.push(tabId);
+    }
+  }
+
+  for (const tabId of tabsToDelete) {
+    delete TABS.tabs[tabId];
+  }
+
+  if (!TABS.activeTabId || !TABS.tabs[TABS.activeTabId]) {
+    const remainingTabs = Object.keys(TABS.tabs);
+    if (remainingTabs.length === 0) {
+      createTab();
+    } else {
+      TABS.activeTabId = remainingTabs[0];
+    }
+  }
+
+  syncWiresToModules();
+  notifyModuleUpdate();
+  notifyTabUpdate();
+  notifyViewUpdate();
+  refreshCanvas();
+  notifyStateChanged();
+
+  return true;
+}
+
 export function updateCurrentNodes(key, state) {
   const activeNodes = getActiveCurrentNodes();
   const idx = activeNodes.indexOf(key);
