@@ -2,58 +2,56 @@
   <div>
     <div
       v-if="selectedModule"
-      class="sidebar-panel"
+      class="module-details"
     >
-      <!-- Sidebar Panel -->
-      <div class="module-details">
-        <button class="close-btn" @click="closeSidebar" title="Close">
-          ×
-        </button>
+      <button class="close-btn" @click="closeSidebar" title="Close">
+        ×
+      </button>
 
-        <h3>Module Details</h3>
-        <p><strong>Type:</strong> {{ selectedModule.Truth }}</p>
-        <p><strong>State:</strong> {{ selectedModule.State }}</p>
+      <h3>Module Details</h3>
 
-        <button
-          v-if="selectedModule.Truth === 'IN'"
-          @click="toggleInputState"
-          class="toggle-btn"
-        >
-          Toggle Input
-        </button>
+      <p><strong>Type:</strong> {{ selectedModule.Truth }}</p>
+      <p><strong>State:</strong> {{ selectedModule.State }}</p>
 
-        <button
-          v-if="isCreatedModule"
-          @click="editModule"
-          class="edit-module-btn"
-        >
-          Edit Module
-        </button>
+      <button
+        v-if="selectedModule.Truth === 'IN'"
+        @click="toggleInputState"
+        class="toggle-btn"
+      >
+        Toggle Input
+      </button>
 
-        <button
-          v-if="!isWirePort"
-          @click="showLabelEditor"
-          class="label-btn"
-        >
-          {{ selectedModule.Label ? 'Edit Label' : 'Add Label' }}
-        </button>
+      <button
+        v-if="isCreatedModule"
+        @click="editModule"
+        class="edit-module-btn"
+      >
+        Edit Module
+      </button>
 
-        <button
-          v-if="isWirePort"
-          @click="deleteWirePort"
-          class="delete-wire-port-btn"
-        >
-          Delete Wire Port
-        </button>
+      <button
+        v-if="!isWirePort"
+        @click="showLabelEditor"
+        class="label-btn"
+      >
+        {{ selectedModule.Label ? 'Edit Label' : 'Add Label' }}
+      </button>
 
-        <button
-          v-if="!isWirePort"
-          @click="deleteSelectedModule"
-          class="delete-module-btn"
-        >
-          Delete Module
-        </button>
-      </div>
+      <button
+        v-if="isWirePort"
+        @click="deleteWirePort"
+        class="delete-wire-port-btn"
+      >
+        Delete Wire Port
+      </button>
+
+      <button
+        v-if="!isWirePort"
+        @click="deleteSelectedModule"
+        class="delete-module-btn"
+      >
+        Delete Module
+      </button>
     </div>
 
     <!-- Label Modal -->
@@ -216,7 +214,7 @@ export default {
 
 <style scoped>
 
-.sidebar-panel {
+.module-details {
   position: absolute;
   top: 50%;
   right: 16px;
@@ -228,10 +226,15 @@ export default {
   border: 2px solid var(--side-border);
   border-radius: 16px;
   box-shadow: -8px 0 32px rgba(0, 0, 0, 0.12);
-  width: 200px;
+  width: 180px;
   max-height: 70vh;
   overflow-y: auto;
   padding: 12px;
+  background: var(--side-detail-bg);
+  border: 2px solid var(--side-detail-border);
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  backdrop-filter: blur(2px);
 }
 
 .close-btn {
@@ -265,11 +268,11 @@ export default {
 @keyframes slideLeft {
   from {
     opacity: 0;
-    transform: translateX(20px);
+    transform: translate(20px, -50%);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: translate(0, -50%);
   }
 }
 
@@ -456,15 +459,6 @@ button:active {
   border-color: #dc2626;
 }
 
-.module-details {
-  background: var(--side-detail-bg);
-  border: 2px solid var(--side-detail-border);
-  border-radius: 10px;
-  padding: 14px 16px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-  backdrop-filter: blur(2px);
-}
-
 .module-details h3 {
   font-size: 17px;
   font-weight: 600;
@@ -480,22 +474,22 @@ button:active {
   margin: 4px 0;
 }
 
-.sidebar-panel::-webkit-scrollbar {
+.module-details::-webkit-scrollbar {
   width: 6px;
 }
 
-.sidebar-panel::-webkit-scrollbar-thumb {
+.module-details::-webkit-scrollbar-thumb {
   background: rgba(153, 153, 153, 0.6);
   border-radius: 3px;
 }
 
-.sidebar-panel::-webkit-scrollbar-track {
+.module-details::-webkit-scrollbar-track {
   background: rgba(85, 85, 85, 0.3);
 }
 
 
 @media (max-width: 768px) {
-  .sidebar-panel {
+  .module-details {
     right: 8px;
     width: 240px;
     max-height: 60vh;
@@ -515,7 +509,7 @@ button:active {
 }
 
 @media (max-width: 480px) {
-  .sidebar-panel {
+  .module-details {
     width: calc(100vw - 40px);
     right: 20px;
   }
