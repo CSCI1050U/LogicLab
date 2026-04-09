@@ -515,7 +515,10 @@ export default {
       const worldX = (screenX / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panX - moduleHalfW;
       const worldY = (screenY / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panY - moduleHalfH;
       
-      addModuleInstance(moduleName, worldX, worldY);
+      const newModuleKey = addModuleInstance(moduleName, worldX, worldY);
+      this.selectedModuleKey = newModuleKey;
+      this.$emit("moduleSelected", newModuleKey);
+      this.wireState.hoveredWireId = null;
       this.$forceUpdate();
     },
 

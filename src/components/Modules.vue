@@ -30,7 +30,7 @@
           ‹
         </button>
         
-        <div class="modules-grid">
+        <div class="modules-grid" @wheel.prevent="onModulesWheel">
           <div
             v-for="([name, object]) in visibleModules"
             :key="name"
@@ -177,6 +177,18 @@ export default {
       if (this.canScrollRight) {
         const maxOffset = Math.max(0, this.filteredModulesArray.length - this.maxVisibleModules);
         this.scrollOffset = Math.min(maxOffset, this.scrollOffset + 1);
+      }
+    },
+
+    onModulesWheel(event) {
+      const delta = Math.abs(event.deltaY) > Math.abs(event.deltaX)
+        ? event.deltaY
+        : event.deltaX;
+
+      if (delta > 0) {
+        this.scrollRight();
+      } else if (delta < 0) {
+        this.scrollLeft();
       }
     }
   },
