@@ -139,9 +139,21 @@
             @mousemove="onWireMouseMove(wire.wireId, $event)"
             @mouseleave="onWireLeave(wire.wireId)"
           />
+          <circle
+            v-if="wireState.hoveredWireId === wire.wireId || (wireState.draggingMidpoint && wireState.draggingMidpoint.wireId === wire.wireId)"
+            :cx="wire.midX"
+            :cy="wire.midY"
+            r="14"
+            fill="transparent"
+            class="midpoint-hit-area"
+            @mouseenter="onWireHover(wire.wireId, $event)"
+            @mousemove="onWireMouseMove(wire.wireId, $event)"
+            @mouseleave="onWireLeave(wire.wireId)"
+            @pointerdown.stop="onMidpointDrag(wire.wireId, $event)"
+          />
           <!-- Midpoint control dot -->
           <circle
-            v-if="wireState.hoveredWireId === wire.wireId"
+            v-if="isMidpointHovered(wire)"
             :cx="wire.midX"
             :cy="wire.midY"
             r="6"
@@ -150,6 +162,7 @@
             stroke-width="1"
             class="midpoint-control"
             @mouseenter="onWireHover(wire.wireId, $event)"
+            @mousemove="onWireMouseMove(wire.wireId, $event)"
             @mouseleave="onWireLeave(wire.wireId)"
             @pointerdown.stop="onMidpointDrag(wire.wireId, $event)"
           />
@@ -271,9 +284,6 @@ import {
   exportData,
   importData,
   refreshCanvas,
-  resolve_node,
-  CURRENT_NODES,
-  syncWiresToModules,
   setZoomSmooth,
   snapToGrid
 } from "../sim.js";
@@ -690,6 +700,16 @@ export default {
       this.$forceUpdate();
     },
 
+    isMidpointHovered(wire) {
+      if (this.wireState.draggingMidpoint?.wireId === wire.wireId) return true;
+      if (this.wireState.hoveredWireId !== wire.wireId || !this.wireState.hoverMousePos) return false;
+
+      const dx = this.wireState.hoverMousePos.x - wire.midX;
+      const dy = this.wireState.hoverMousePos.y - wire.midY;
+      const hoverRadius = 14;
+      return (dx * dx + dy * dy) <= (hoverRadius * hoverRadius);
+    },
+
     onStemDrag(childWireId, parentWireId, e) {
       wiStartStemDrag(this.wireState, childWireId, parentWireId, e);
       this._stemMoveHandler = (evt) => {
@@ -874,6 +894,7 @@ export default {
           target.closest('.port') || 
           target.closest('.wire-group') ||
           target.closest('.midpoint-control') ||
+          target.closest('.midpoint-hit-area') ||
           target.closest('.branch-dot') ||
           target.closest('.wire-port-module')) {
         return;
@@ -1228,6 +1249,12 @@ export default {
   z-index: 10;
 }
 
+.port::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
 .port:hover {
   background: #4caf50;
   transform: scale(1.3);
@@ -1247,6 +1274,11 @@ export default {
   pointer-events: auto;
 }
 
+.midpoint-hit-area {
+  pointer-events: auto;
+  cursor: ew-resize;
+}
+
 .midpoint-control:hover {
   r: 8;
   cursor: pointer;
@@ -1256,6 +1288,12 @@ export default {
   position: absolute;
   z-index: 6;
   cursor: pointer;
+}
+
+.wire-port-module::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
 }
 
 .wire-port-dot {

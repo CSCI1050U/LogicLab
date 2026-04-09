@@ -309,7 +309,7 @@ export function findNearestT(wireId, screenX, screenY) {
 }
 
 
-export function getPreviewPath(startX, startY, endX, endY) {
-  const result = generateOrthogonalPath(startX, startY, endX, endY, 0);
+export function getPreviewPath(startX, startY, endX, endY, midXOffset = 0) {
+  const result = generateOrthogonalPath(startX, startY, endX, endY, midXOffset);
   return result.path;
 }

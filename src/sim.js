@@ -519,6 +519,21 @@ export function getActiveNextWireId() {
   return TABS.tabs[TABS.activeTabId].nextWireId;
 }
 
+function getPortScreenPos(moduleKey, portIndex, portType) {
+  const system = getActiveSystem();
+  const module = system[moduleKey];
+  if (!module) return null;
+
+  const ports = TRUTHTABLE[module.Truth]?.[portType] || [];
+  const port = ports[portIndex];
+  if (!port) return null;
+
+  return worldToScreen(
+    module.Position.x + port.x + 5,
+    module.Position.y + port.y + 5
+  );
+}
+
 // --- Wire CRUD functions ---
 
 export function createWire(sourceKey, sourcePort, targetKey, targetPort, parentWireId = null, branchT = null) {
@@ -527,13 +542,25 @@ export function createWire(sourceKey, sourcePort, targetKey, targetPort, parentW
   if (!activeTab.nextWireId) activeTab.nextWireId = 1;
   
   const wireId = `w_${activeTab.nextWireId++}`;
+  let midXOffset = 0;
+
+  const sourceModule = getActiveSystem()[sourceKey];
+  if (sourceModule?.Truth === 'WIRE_PORT') {
+    const sourcePos = getPortScreenPos(sourceKey, sourcePort, 'OUTPUT_PORTS');
+    const targetPos = getPortScreenPos(targetKey, targetPort, 'INPUT_PORTS');
+    if (sourcePos && targetPos) {
+      const desiredMidX = sourcePos.x + (targetPos.x >= sourcePos.x ? 30 : -30);
+      midXOffset = desiredMidX - ((sourcePos.x + targetPos.x) / 2);
+    }
+  }
+
   wires[wireId] = {
     id: wireId,
     source: { moduleKey: sourceKey, portIndex: sourcePort },
     target: { moduleKey: targetKey, portIndex: targetPort },
     parentWireId: parentWireId,
     branchT: branchT,
-    midXOffset: 0
+    midXOffset: midXOffset
   };
   
   // Sync to module Inputs/Outputs for backward compatibility with simulation

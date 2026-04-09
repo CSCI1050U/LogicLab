@@ -225,7 +225,12 @@ export function getPreviewWirePath(state) {
   
   if (!startPos) return "";
   
-  return getPreviewPath(startPos.x, startPos.y, state.dragEndPoint.x, state.dragEndPoint.y);
+  const sourceModule = getActiveSystem()[fromKey];
+  const midXOffset = (sourceModule?.Truth === 'WIRE_PORT')
+    ? (startPos.x + (state.dragEndPoint.x >= startPos.x ? 30 : -30)) - ((startPos.x + state.dragEndPoint.x) / 2)
+    : 0;
+
+  return getPreviewPath(startPos.x, startPos.y, state.dragEndPoint.x, state.dragEndPoint.y, midXOffset);
 }
 
 
@@ -243,8 +248,8 @@ export function moveMidpoint(state, event) {
   
   const deltaX = event.clientX - state.draggingMidpoint.startX;
   
-  // Only start dragging if pointer has moved at least 3 pixels
-  if (!state.draggingMidpoint.hasMoved && Math.abs(deltaX) < 3) return;
+  // Only start dragging if pointer has moved at least 1 pixel
+  if (!state.draggingMidpoint.hasMoved && Math.abs(deltaX) < 1) return;
   
   state.draggingMidpoint.hasMoved = true;
   
