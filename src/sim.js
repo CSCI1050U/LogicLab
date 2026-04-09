@@ -1167,10 +1167,25 @@ export function snapToGrid(v, step = 5) {
 export function addModuleInstance(name, x = 0, y = 0) {
   const activeSystem = getActiveSystem();
   const activeNodes = getActiveCurrentNodes();
-  
-  const count = Object.keys(activeSystem).filter(k => k.startsWith(name)).length;
-  const id = count + 1;
-  const key = `${name}${id}`;
+
+  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const keyPattern = new RegExp(`^${escapedName}(\\d+)$`);
+  let maxId = 0;
+
+  for (const existingKey of Object.keys(activeSystem)) {
+    const match = existingKey.match(keyPattern);
+    if (!match) continue;
+    const numericId = Number.parseInt(match[1], 10);
+    if (Number.isNaN(numericId)) continue;
+    if (numericId > maxId) maxId = numericId;
+  }
+
+  let id = maxId + 1;
+  let key = `${name}${id}`;
+  while (activeSystem[key]) {
+    id += 1;
+    key = `${name}${id}`;
+  }
 
   activeSystem[key] = {
     State: null,
