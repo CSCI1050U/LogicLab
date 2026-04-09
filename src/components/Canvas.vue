@@ -124,7 +124,7 @@
           <path
             :d="wire.path"
             :stroke="wire.color"
-            stroke-width="2"
+            :stroke-width="wireStrokeWidth"
             fill="none"
             stroke-linecap="round"
             stroke-linejoin="round"
@@ -132,7 +132,7 @@
           <path
             :d="wire.path"
             stroke="transparent"
-            stroke-width="12"
+            :stroke-width="wireHitStrokeWidth"
             fill="none"
             :style="{ 'pointer-events': 'stroke' }"
             @mouseenter="onWireHover(wire.wireId, $event)"
@@ -156,10 +156,10 @@
             v-if="isMidpointHovered(wire)"
             :cx="wire.midX"
             :cy="wire.midY"
-            r="6"
+            :r="midpointControlRadius"
             fill="#4caf50"
             stroke="#2e7d32"
-            stroke-width="1"
+            :stroke-width="midpointControlStrokeWidth"
             class="midpoint-control"
             @mouseenter="onWireHover(wire.wireId, $event)"
             @mousemove="onWireMouseMove(wire.wireId, $event)"
@@ -199,7 +199,7 @@
           v-if="wireState.draggingWire"
           :d="computePreviewPath()"
           stroke="#4caf50"
-          stroke-width="2"
+          :stroke-width="wireStrokeWidth"
           fill="none"
           stroke-linecap="round"
           stroke-linejoin="round"
@@ -370,6 +370,19 @@ export default {
       const S = 20000; // large enough to cover any viewport
       return `M -${S} -${S} H ${S} V ${S} H -${S} Z ` +
              `M ${b.x} ${b.y} V ${b.y + b.h} H ${b.x + b.w} V ${b.y} Z`;
+    },
+    wireStrokeWidth() {
+      const z = this.zoom || 1;
+      return Math.max(1.5, Math.min(4.5, 2 * z));
+    },
+    wireHitStrokeWidth() {
+      return Math.max(10, this.wireStrokeWidth * 4.5);
+    },
+    midpointControlRadius() {
+      return 6 * (this.zoom || 1);
+    },
+    midpointControlStrokeWidth() {
+      return this.zoom || 1;
     },
 
   },
@@ -1283,7 +1296,6 @@ export default {
 }
 
 .midpoint-control:hover {
-  r: 8;
   cursor: pointer;
 }
 

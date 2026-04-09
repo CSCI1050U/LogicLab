@@ -3,7 +3,7 @@
 import { getActiveWires, getActiveSystem, TRUTHTABLE, CANVAS_VIEW } from './sim.js';
 
 
-export function generateOrthogonalPath(x1, y1, x2, y2, midXOffset = 0) {
+export function generateOrthogonalPath(x1, y1, x2, y2, midXOffset = 0, zoom = 1) {
   let midX = (x1 + x2) / 2 + midXOffset;
   const midY = (y1 + y2) / 2;
 
@@ -14,7 +14,7 @@ export function generateOrthogonalPath(x1, y1, x2, y2, midXOffset = 0) {
   const dy = y2 - y1;
   const s = dy > 0 ? 1 : (dy < 0 ? -1 : 1);
   const verticalDistance = Math.abs(dy);
-  const radius = 15;
+  const radius = zoom <= 0.75 ? 0 : 15;
   const rV = verticalDistance <= 1 ? 0 : Math.min(radius, verticalDistance / 2);
   const rH = Math.min(Math.abs(midX - x1), Math.abs(x2 - midX));
   const r = Math.min(rV, rH);
@@ -180,7 +180,7 @@ export function computeRenderedWire(wire, system, truthTable, canvasView, isHove
     }
   }
 
-  const result = generateOrthogonalPath(x1, y1, tgtPos.x, tgtPos.y, wire.midXOffset || 0);
+  const result = generateOrthogonalPath(x1, y1, tgtPos.x, tgtPos.y, wire.midXOffset || 0, canvasView.zoom);
   
   // Compute branch stem dots (where child wires branch off this wire)
   let branchStems = [];
@@ -238,7 +238,7 @@ function computeParentWireSegments(wireId, system, truthTable, canvasView) {
     }
   }
 
-  const result = generateOrthogonalPath(x1, y1, tgtPos.x, tgtPos.y, wire.midXOffset || 0);
+  const result = generateOrthogonalPath(x1, y1, tgtPos.x, tgtPos.y, wire.midXOffset || 0, canvasView.zoom);
   return { segments: result.segments, midX: result.midX, midY: result.midY };
 }
 
@@ -310,6 +310,6 @@ export function findNearestT(wireId, screenX, screenY) {
 
 
 export function getPreviewPath(startX, startY, endX, endY, midXOffset = 0) {
-  const result = generateOrthogonalPath(startX, startY, endX, endY, midXOffset);
+  const result = generateOrthogonalPath(startX, startY, endX, endY, midXOffset, CANVAS_VIEW.zoom);
   return result.path;
 }
