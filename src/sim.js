@@ -1023,22 +1023,25 @@ function extractModuleColor(moduleDef) {
 
 function buildCustomModuleVisuals(moduleName, numInputs, numOutputs, moduleColor = '#455a64') {
   const baseHeight = 30;
-  const portSpacing = 8;
+  const portSpacing = 11;
   const maxPorts = Math.max(numInputs, numOutputs);
   const moduleHeight = baseHeight + (maxPorts > 1 ? (maxPorts - 1) * portSpacing : 0);
 
   const startY = 10;
   const centerY = startY + (moduleHeight / 2);
 
-  const leftSideHeight = 30 + (numInputs * portSpacing);
-  const rightSideHeight = 30 + (numOutputs * portSpacing);
+  const sideBase = 26;
+  const leftSideHeight = sideBase + (numInputs * portSpacing);
+  const rightSideHeight = sideBase + (numOutputs * portSpacing);
 
   const leftTopY = centerY - (leftSideHeight / 2);
   const leftBottomY = centerY + (leftSideHeight / 2);
   const rightTopY = centerY - (rightSideHeight / 2);
   const rightBottomY = centerY + (rightSideHeight / 2);
 
-  const moduleWidth = 50;
+  const minModuleWidth = 50;
+  const estimatedLabelWidth = (moduleName || '').length * 4.2;
+  const moduleWidth = Math.max(minModuleWidth, estimatedLabelWidth + 14);
   const leftX = 10;
   const rightX = leftX + moduleWidth;
 
@@ -1052,7 +1055,7 @@ function buildCustomModuleVisuals(moduleName, numInputs, numOutputs, moduleColor
 
   for (let i = 0; i < numOutputs; i++) {
     const portY = rightTopY + (rightSideHeight / (numOutputs + 1)) * (i + 1);
-    outputPorts.push({ x: 56, y: portY - 2 });
+    outputPorts.push({ x: rightX - 4, y: portY - 2 });
   }
 
   const fillColor = lightenColor(moduleColor, 0.7);
@@ -1061,18 +1064,24 @@ function buildCustomModuleVisuals(moduleName, numInputs, numOutputs, moduleColor
   const maxHeight = Math.max(leftSideHeight, rightSideHeight);
   const svgTopY = centerY - (maxHeight / 2) - 8;
   const svgHeight = maxHeight + 16;
+  const svgWidth = rightX + 40;
+  const textCenterX = leftX + moduleWidth / 2;
 
   const graphic = `
-  <svg viewBox="0 ${svgTopY} 100 ${svgHeight}" xmlns="http://www.w3.org/2000/svg">
+  <svg viewBox="0 ${svgTopY} ${svgWidth} ${svgHeight}" xmlns="http://www.w3.org/2000/svg">
     <path d="${shapePath}" fill="${fillColor}" stroke="${moduleColor}" stroke-width="2"/>
-    <text x="40" y="${centerY + 3}" text-anchor="middle" font-size="9" fill="#263238" font-family="Arial, sans-serif" font-weight="500">${moduleName}</text>
+    <text x="${textCenterX}" y="${centerY + 3}" text-anchor="middle" font-size="9" fill="#263238" font-family="Arial, sans-serif" font-weight="500">${moduleName}</text>
   </svg>
   `;
 
   return {
     graphic,
     inputPorts,
-    outputPorts
+    outputPorts,
+    size: {
+      width: svgWidth,
+      height: Math.max(60, svgHeight)
+    }
   };
 }
 
@@ -1101,6 +1110,7 @@ export function saveEditTab() {
   moduleDef.INPUT_PORTS = visuals.inputPorts;
   moduleDef.OUTPUT_PORTS = visuals.outputPorts;
   moduleDef.Graphic = visuals.graphic;
+  moduleDef.Size = visuals.size;
   moduleDef.ModuleColor = moduleColor;
   
   // Also save wires data for the subsystem
@@ -1945,6 +1955,7 @@ export function createModule(moduleName, moduleColor = '#455a64') {
     "InputNodes": inputGates,
     "OutputNodes": outputGates,
     "Graphic": visuals.graphic,
+    "Size": visuals.size,
     "INPUT_PORTS": visuals.inputPorts,
     "OUTPUT_PORTS": visuals.outputPorts,
     "ModuleColor": moduleColor,

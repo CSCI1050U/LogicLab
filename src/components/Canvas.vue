@@ -178,6 +178,7 @@
             class="branch-dot"
             @mouseenter="onWireHover(wire.wireId, $event)"
             @mousemove="onWireMouseMove(wire.wireId, $event)"
+            @mouseleave="onWireLeave(wire.wireId)"
             @pointerdown.stop="onBranchDrag(wire.wireId, wire.cursorDot.t, $event)"
           />
           <!-- Branch stem dots (where child wires connect) -->
@@ -192,6 +193,7 @@
             stroke-width="1"
             class="stem-dot"
             @mouseenter="onWireHover(wire.wireId, $event)"
+            @mouseleave="onWireLeave(wire.wireId)"
             @pointerdown.stop="onStemDrag(stem.childWireId, wire.wireId, $event)"
           />
         </g>
@@ -225,7 +227,7 @@
           <div
             v-for="(port, index) in getInputPorts(module)"
             :key="'in-' + index"
-            class="port input-port"
+            :class="['port', 'input-port', { 'invalid-input-port': isInputPortInvalid(key, index) }]"
             @pointerdown.stop="onInputPortDown(key, index, $event)"
             @pointerup.stop="onWireDrop(key, index, $event)"
             :style="{ left: port.x + 'px', top: port.y + 'px' }"
@@ -285,7 +287,8 @@ import {
   importData,
   refreshCanvas,
   setZoomSmooth,
-  snapToGrid
+  snapToGrid,
+  getWiresToPort
 } from "../sim.js";
 import { getAllRenderedWires } from "../wireRenderer.js";
 import {
@@ -845,6 +848,10 @@ export default {
       return this.TRUTHTABLE[module.Truth]?.INPUT_PORTS || [];
     },
 
+    isInputPortInvalid(moduleKey, portIndex) {
+      return getWiresToPort(moduleKey, portIndex).length > 1;
+    },
+
     getOutputPorts(module) {
       return this.TRUTHTABLE[module.Truth]?.OUTPUT_PORTS || [];
     },
@@ -1361,6 +1368,16 @@ export default {
 
 .input-port {
   left: -6px;
+}
+
+.input-port.invalid-input-port {
+  background: #e53935;
+  border-color: #b71c1c;
+}
+
+.input-port.invalid-input-port:hover {
+  background: #ef5350;
+  border-color: #b71c1c;
 }
 
 .output-port {
