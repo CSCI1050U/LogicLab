@@ -320,7 +320,7 @@ export default {
       default: false
     }
   },
-  emits: ['moduleSelected', 'toggleDarkMode'],
+  emits: ['moduleSelected', 'toggleDarkMode', 'notify'],
   data() {
     return {
       SYSTEM,
@@ -483,18 +483,20 @@ export default {
     saveEdit() {
       const success = saveEditTab();
       if (success) {
-        console.log('Module saved successfully');
+        this.$emit('notify', 'Module Edited');
       }
     },
 
     saveData() {
       exportData();
+      this.$emit('notify', 'File Exported');
     },
 
     handleFileSelect(event) {
       const file = event.target.files[0];
       if (file) {
         importData(file);
+        this.$emit('notify', 'File Imported');
         // Reset file input so the same file can be imported again
         event.target.value = '';
       }
@@ -623,6 +625,7 @@ export default {
 
     deleteModule(key) {
       deleteModuleAndConnections(key);
+      this.$emit('notify', 'Module Deleted');
       this.$forceUpdate();
     },
 

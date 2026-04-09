@@ -93,6 +93,7 @@ import {
 
 export default {
   name: 'Sidebar',
+  emits: ['notify'],
   data() {
     return {
       selectedModule: null,
@@ -164,6 +165,7 @@ export default {
         deleteModuleAndConnections(this.selectedKey);
         this.closeSidebar();
         refreshCanvas();
+        this.$emit('notify', 'Module Deleted');
       }
     },
 
@@ -172,6 +174,7 @@ export default {
         deleteModuleAndConnections(this.selectedKey);
         this.closeSidebar();
         refreshCanvas();
+        this.$emit('notify', 'Module Deleted');
       }
     },
 

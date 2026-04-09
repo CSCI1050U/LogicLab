@@ -4,15 +4,20 @@ import Modules from './components/Modules.vue';
 import Sidebar from './components/Sidebar.vue';
 import Control from './components/Control.vue';
 import Create from './components/Create.vue';
+import ToastNotification from './components/ToastNotification.vue';
 import { createModule, refreshCanvas } from './sim.js';
 import './style.css';
 
 export default {
-  components: { Canvas, Modules, Sidebar, Control, Create },
+  components: { Canvas, Modules, Sidebar, Control, Create, ToastNotification },
   data() {
     return {
       showCreateComponent: false,
-      darkMode: false
+      darkMode: false,
+      toastVisible: false,
+      toastMessage: '',
+      toastTimeoutId: null,
+      toastSequence: 0
     };
   },
   mounted() {
@@ -23,6 +28,12 @@ export default {
       this.darkMode = window.matchMedia('(prefers-color-scheme: dark)').matches;
     }
     this.applyDarkMode();
+  },
+  beforeUnmount() {
+    if (this.toastTimeoutId) {
+      clearTimeout(this.toastTimeoutId);
+      this.toastTimeoutId = null;
+    }
   },
   watch: {
     darkMode(val) {
@@ -50,6 +61,32 @@ export default {
       this.showCreateComponent = false;
       createModule(moduleData.name, moduleData.color);
       refreshCanvas();
+      this.showToast('Module Created');
+    },
+    showToast(message) {
+      if (this.toastTimeoutId) {
+        clearTimeout(this.toastTimeoutId);
+        this.toastTimeoutId = null;
+      }
+
+      const sequence = ++this.toastSequence;
+      this.toastVisible = false;
+      this.toastMessage = message;
+
+      this.$nextTick(() => {
+        if (sequence !== this.toastSequence) {
+          return;
+        }
+
+        this.toastVisible = true;
+        this.toastTimeoutId = setTimeout(() => {
+          if (sequence !== this.toastSequence) {
+            return;
+          }
+          this.toastVisible = false;
+          this.toastTimeoutId = null;
+        }, 4000);
+      });
     },
   },
 };
@@ -58,10 +95,10 @@ export default {
 <template>
   <div class="layout" :class="{ dark: darkMode }">
     <div class="canvas-section">
-      <Canvas @moduleSelected="displayModuleDetails" @toggleDarkMode="toggleDarkMode" :darkMode="darkMode" />
+      <Canvas @moduleSelected="displayModuleDetails" @toggleDarkMode="toggleDarkMode" @notify="showToast" :darkMode="darkMode" />
       <Control @showCreateModal="showCreateModal" />
-      <Modules />
-      <Sidebar ref="sidebar" />
+      <Modules @notify="showToast" />
+      <Sidebar ref="sidebar" @notify="showToast" />
     </div>
     
     <!-- Create Module Modal -->
@@ -70,6 +107,8 @@ export default {
       @cancel="handleCreateCancel"
       @create="handleCreateModule"
     />
+
+    <ToastNotification :visible="toastVisible" :message="toastMessage" />
   </div>
 </template>
 

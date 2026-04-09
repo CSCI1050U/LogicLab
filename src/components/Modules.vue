@@ -102,6 +102,7 @@ import { TRUTHTABLE, registerModuleUpdateCallback, CANVAS_VIEW, createEditTab, d
 
 export default {
   name: "Modules",
+  emits: ['notify'],
   data() {
     return { 
       moduleSvgs: { ...TRUTHTABLE },
@@ -277,6 +278,7 @@ export default {
     deleteModuleFromMenu(name) {
       this.activeModuleMenu = null;
       deleteCustomModuleEverywhere(name);
+      this.$emit('notify', 'Module Deleted');
     },
     
     scrollLeft() {
