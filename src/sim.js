@@ -779,9 +779,24 @@ export const CURRENT_NODES = new Proxy([], {
   }
 });
 
+function getNextCircuitTabNumber() {
+  let highest = 0;
+
+  for (const tab of Object.values(TABS.tabs)) {
+    const match = /^Circuit\s+(\d+)$/.exec(tab.name || "");
+    if (!match) continue;
+    const number = parseInt(match[1], 10);
+    if (number > highest) {
+      highest = number;
+    }
+  }
+
+  return highest + 1;
+}
+
 export function createTab(name = null) {
   const tabId = `tab_${TABS.nextTabId++}`;
-  const tabName = name || `Circuit ${TABS.nextTabId - 1}`;
+  const tabName = name || `Circuit ${getNextCircuitTabNumber()}`;
   
   TABS.tabs[tabId] = {
     name: tabName,
@@ -797,13 +812,8 @@ export function createTab(name = null) {
       currentZoomIndex: 2
     }
   };
-  
-  if (!TABS.activeTabId) {
-    TABS.activeTabId = tabId;
-  }
-  
-  notifyTabUpdate();
-  notifyStateChanged();
+
+  switchTab(tabId);
   return tabId;
 }
 
@@ -928,6 +938,7 @@ export function deleteTab(tabId) {
 
 export function renameTab(tabId, newName) {
   if (!TABS.tabs[tabId]) return false;
+  if (TABS.tabs[tabId].isEditTab) return false;
   
   TABS.tabs[tabId].name = newName;
   notifyTabUpdate();

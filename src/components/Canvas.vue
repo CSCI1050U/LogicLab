@@ -9,7 +9,7 @@
           class="tab"
           :class="{ active: tab.isActive, 'edit-tab': tab.isEditTab }"
           @click="switchToTab(tab.id)"
-          @dblclick="startRenaming(tab.id)"
+          @dblclick="!tab.isEditTab && startRenaming(tab.id)"
         >
           <input
             v-if="renamingTab === tab.id"
@@ -260,6 +260,23 @@
         🗑️
       </div>
     </div>
+
+    <div
+      v-if="showDeleteConfirm"
+      class="delete-confirm-overlay"
+      @click.self="cancelCloseTab"
+    >
+      <div class="delete-confirm-modal" role="dialog" aria-modal="true" aria-label="Confirm tab deletion">
+        <h3 class="delete-confirm-title">Delete tab?</h3>
+        <p class="delete-confirm-text">
+          Are you sure you want to delete "{{ pendingDeleteTabName }}"?
+        </p>
+        <div class="delete-confirm-actions">
+          <button class="delete-confirm-cancel" @click="cancelCloseTab">Cancel</button>
+          <button class="delete-confirm-delete" @click="confirmCloseTab">Delete</button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -336,6 +353,9 @@ export default {
       tabs: [],
       renamingTab: null,
       newTabName: "",
+      showDeleteConfirm: false,
+      pendingDeleteTabId: null,
+      pendingDeleteTabName: "",
       isPanning: false,
       panStartPoint: { x: 0, y: 0 },
       selectedModuleKey: null
@@ -450,12 +470,28 @@ export default {
     },
 
     closeTab(tabId) {
-      deleteTab(tabId);
+      const tab = this.tabs.find(t => t.id === tabId);
+      this.pendingDeleteTabId = tabId;
+      this.pendingDeleteTabName = tab?.name || "this tab";
+      this.showDeleteConfirm = true;
+    },
+
+    confirmCloseTab() {
+      if (this.pendingDeleteTabId !== null) {
+        deleteTab(this.pendingDeleteTabId);
+      }
+      this.cancelCloseTab();
+    },
+
+    cancelCloseTab() {
+      this.showDeleteConfirm = false;
+      this.pendingDeleteTabId = null;
+      this.pendingDeleteTabName = "";
     },
 
     startRenaming(tabId) {
       const tab = this.tabs.find(t => t.id === tabId);
-      if (tab) {
+      if (tab && !tab.isEditTab) {
         this.renamingTab = tabId;
         this.newTabName = tab.name;
         this.$nextTick(() => {
@@ -1221,6 +1257,71 @@ export default {
   top: 0;
   left: 0;
   z-index: 1;
+}
+
+.delete-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--modal-overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+}
+
+.delete-confirm-modal {
+  width: min(92vw, 360px);
+  background: var(--modal-bg);
+  border: 1px solid var(--modal-border);
+  border-radius: 12px;
+  padding: 18px;
+  box-sizing: border-box;
+}
+
+.delete-confirm-title {
+  margin: 0 0 8px 0;
+  color: var(--modal-title-color);
+  font-size: 17px;
+}
+
+.delete-confirm-text {
+  margin: 0;
+  color: var(--modal-label-color);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.delete-confirm-actions {
+  margin-top: 16px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.delete-confirm-cancel,
+.delete-confirm-delete {
+  border-radius: 8px;
+  font-size: 13px;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+
+.delete-confirm-cancel {
+  background: var(--modal-cancel-bg);
+  border: 1px solid var(--modal-cancel-border);
+  color: var(--modal-cancel-color);
+}
+
+.delete-confirm-delete {
+  background: var(--icon-btn-bg);
+  border: 1px solid var(--tab-bar-border);
+  color: var(--icon-btn-color);
+}
+
+.delete-confirm-delete:hover,
+.delete-confirm-cancel:hover {
+  background: var(--tab-bg-hover);
+  color: var(--tab-color-hover);
 }
 
 .module {
