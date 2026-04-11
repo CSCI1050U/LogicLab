@@ -5,7 +5,7 @@ import Sidebar from './components/Sidebar.vue';
 import Control from './components/Control.vue';
 import Create from './components/Create.vue';
 import ToastNotification from './components/ToastNotification.vue';
-import { createModule, refreshCanvas } from './sim.js';
+import { createModule, moduleNameExists, refreshCanvas, getActiveEditModuleData, updateCustomModule } from './sim.js';
 import './style.css';
 
 export default {
@@ -17,7 +17,11 @@ export default {
       toastVisible: false,
       toastMessage: '',
       toastTimeoutId: null,
-      toastSequence: 0
+      toastSequence: 0,
+      createModalMode: 'create',
+      modalInitialModuleName: '',
+      modalInitialModuleColor: '#455a64',
+      editTargetModuleName: ''
     };
   },
   mounted() {
@@ -51,15 +55,72 @@ export default {
     displayModuleDetails(key) {
       this.$refs.sidebar.displayModuleDetails(key);
     },
-    showCreateModal() {
+    resetCreateModalState() {
+      this.createModalMode = 'create';
+      this.modalInitialModuleName = '';
+      this.modalInitialModuleColor = '#455a64';
+      this.editTargetModuleName = '';
+    },
+    showCreateModal(payload = {}) {
+      const isEditMode = payload?.mode === 'edit';
+
+      if (isEditMode) {
+        const activeEditData = getActiveEditModuleData();
+        if (!activeEditData) {
+          this.showToast('No editable module found for this tab');
+          return;
+        }
+
+        this.createModalMode = 'edit';
+        this.modalInitialModuleName = activeEditData.moduleName;
+        this.modalInitialModuleColor = activeEditData.moduleColor;
+        this.editTargetModuleName = activeEditData.moduleName;
+      } else {
+        this.resetCreateModalState();
+      }
+
       this.showCreateComponent = true;
     },
     handleCreateCancel() {
       this.showCreateComponent = false;
+      this.resetCreateModalState();
     },
-    handleCreateModule(moduleData) {
+    handleModuleSubmit(moduleData) {
+      if (this.createModalMode === 'edit') {
+        const result = updateCustomModule(
+          this.editTargetModuleName,
+          moduleData.name,
+          moduleData.color
+        );
+
+        if (!result?.success) {
+          if (result?.reason === 'name-exists') {
+            this.showToast('Module name already exists');
+          } else {
+            this.showToast('Module update failed');
+          }
+          return;
+        }
+
+        this.showCreateComponent = false;
+        this.resetCreateModalState();
+        this.showToast('Module Updated');
+        return;
+      }
+
+      if (moduleNameExists(moduleData.name)) {
+        this.showToast('Module name already exists');
+        return;
+      }
+
+      const createdModule = createModule(moduleData.name, moduleData.color);
+      if (!createdModule) {
+        this.showToast('Module creation failed');
+        return;
+      }
+
       this.showCreateComponent = false;
-      createModule(moduleData.name, moduleData.color);
+      this.resetCreateModalState();
       refreshCanvas();
       this.showToast('Module Created');
     },
@@ -104,8 +165,11 @@ export default {
     <!-- Create Module Modal -->
     <Create 
       :isVisible="showCreateComponent"
+      :mode="createModalMode"
+      :initialModuleName="modalInitialModuleName"
+      :initialModuleColor="modalInitialModuleColor"
       @cancel="handleCreateCancel"
-      @create="handleCreateModule"
+      @submit="handleModuleSubmit"
     />
 
     <ToastNotification :visible="toastVisible" :message="toastMessage" />

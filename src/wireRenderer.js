@@ -3,6 +3,11 @@
 import { getActiveWires, getActiveSystem, TRUTHTABLE, CANVAS_VIEW } from './sim.js';
 
 
+function getPortAnchorOffset(gate, truthTable) {
+  return truthTable[gate.Truth]?.isWirePort ? 5 : 7;
+}
+
+
 export function generateOrthogonalPath(x1, y1, x2, y2, midXOffset = 0, zoom = 1) {
   let midX = (x1 + x2) / 2 + midXOffset;
   const midY = (y1 + y2) / 2;
@@ -40,12 +45,13 @@ export function getOutputPortScreenPos(moduleKey, portIndex, system, truthTable,
   const outPorts = truthTable[gate.Truth]?.OUTPUT_PORTS || [];
   const port = outPorts[portIndex];
   if (!port) return null;
+  const anchorOffset = getPortAnchorOffset(gate, truthTable);
 
   const gateScreenX = (gate.Position.x + canvasView.panX) * canvasView.zoom;
   const gateScreenY = (gate.Position.y + canvasView.panY) * canvasView.zoom;
   return {
-    x: gateScreenX + (port.x + 5) * canvasView.zoom,
-    y: gateScreenY + (port.y + 5) * canvasView.zoom
+    x: gateScreenX + (port.x + anchorOffset) * canvasView.zoom,
+    y: gateScreenY + (port.y + anchorOffset) * canvasView.zoom
   };
 }
 
@@ -56,12 +62,13 @@ export function getInputPortScreenPos(moduleKey, portIndex, system, truthTable, 
   const inPorts = truthTable[gate.Truth]?.INPUT_PORTS || [];
   const port = inPorts[portIndex];
   if (!port) return null;
+  const anchorOffset = getPortAnchorOffset(gate, truthTable);
 
   const gateScreenX = (gate.Position.x + canvasView.panX) * canvasView.zoom;
   const gateScreenY = (gate.Position.y + canvasView.panY) * canvasView.zoom;
   return {
-    x: gateScreenX + (port.x + 5) * canvasView.zoom,
-    y: gateScreenY + (port.y + 5) * canvasView.zoom
+    x: gateScreenX + (port.x + anchorOffset) * canvasView.zoom,
+    y: gateScreenY + (port.y + anchorOffset) * canvasView.zoom
   };
 }
 

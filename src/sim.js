@@ -528,9 +528,11 @@ function getPortScreenPos(moduleKey, portIndex, portType) {
   const port = ports[portIndex];
   if (!port) return null;
 
+  const anchorOffset = TRUTHTABLE[module.Truth]?.isWirePort ? 5 : 7;
+
   return worldToScreen(
-    module.Position.x + port.x + 5,
-    module.Position.y + port.y + 5
+    module.Position.x + port.x + anchorOffset,
+    module.Position.y + port.y + anchorOffset
   );
 }
 
@@ -952,8 +954,39 @@ export function getAllTabs() {
     name: TABS.tabs[id].name,
     isActive: id === TABS.activeTabId,
     isEditTab: TABS.tabs[id].isEditTab || false,
-    hasUnsavedChanges: TABS.tabs[id].hasUnsavedChanges || false
+    hasUnsavedChanges: TABS.tabs[id].hasUnsavedChanges || false,
+    originalModuleName: TABS.tabs[id].originalModuleName || null
   }));
+}
+
+export function getActiveTabInfo() {
+  const activeTab = TABS.tabs[TABS.activeTabId];
+  if (!activeTab) return null;
+
+  return {
+    id: TABS.activeTabId,
+    name: activeTab.name,
+    isEditTab: !!activeTab.isEditTab,
+    originalModuleName: activeTab.originalModuleName || null,
+    hasUnsavedChanges: !!activeTab.hasUnsavedChanges
+  };
+}
+
+export function getActiveEditModuleData() {
+  const activeTab = TABS.tabs[TABS.activeTabId];
+  if (!activeTab || !activeTab.isEditTab || !activeTab.originalModuleName) {
+    return null;
+  }
+
+  const moduleDef = TRUTHTABLE[activeTab.originalModuleName];
+  if (!moduleDef || !moduleDef.Subsystem) {
+    return null;
+  }
+
+  return {
+    moduleName: activeTab.originalModuleName,
+    moduleColor: extractModuleColor(moduleDef)
+  };
 }
 
 function getSubsystemBoundaryNodes(system, wires = null) {
@@ -1954,8 +1987,19 @@ function updateSelectedModuleInfo() {
   }
 }
 
+export function moduleNameExists(moduleName) {
+  if (!moduleName || typeof moduleName !== 'string') return false;
+  const normalized = moduleName.trim().toLowerCase();
+  if (!normalized) return false;
+
+  return Object.keys(TRUTHTABLE).some(existingName => existingName.toLowerCase() === normalized);
+}
+
 export function createModule(moduleName, moduleColor = '#455a64') {
   if (!moduleName || moduleName.trim() === '') return null;
+
+  const normalizedName = moduleName.trim();
+  if (moduleNameExists(normalizedName)) return null;
 
   const activeSystem = getActiveSystem();
   const activeNodes = getActiveCurrentNodes();
@@ -1971,7 +2015,7 @@ export function createModule(moduleName, moduleColor = '#455a64') {
   const numOutputs = outputGates.length;
   
   const logic = {}; 
-  const visuals = buildCustomModuleVisuals(moduleName, numInputs, numOutputs, moduleColor);
+  const visuals = buildCustomModuleVisuals(normalizedName, numInputs, numOutputs, moduleColor);
 
   const newModuleDefinition = {
     "Logic": logic,
@@ -1992,17 +2036,32 @@ export function createModule(moduleName, moduleColor = '#455a64') {
   
   // Copy existing modules first
   Object.keys(TRUTHTABLE).forEach(key => {
-    if (key !== moduleName) { 
+    if (key !== normalizedName) { 
       newTruthTable[key] = TRUTHTABLE[key];
     }
   });
   
-  newTruthTable[moduleName] = newModuleDefinition;
+  newTruthTable[normalizedName] = newModuleDefinition;
   
   Object.keys(TRUTHTABLE).forEach(key => delete TRUTHTABLE[key]);
   Object.assign(TRUTHTABLE, newTruthTable);
 
   notifyModuleUpdate();
+
+  const viewportWidth = CANVAS_VIEW.canvasPixelWidth > 0
+    ? CANVAS_VIEW.canvasPixelWidth
+    : Math.max(window.innerWidth - 300, 400);
+  const viewportHeight = CANVAS_VIEW.canvasPixelHeight > 0
+    ? CANVAS_VIEW.canvasPixelHeight
+    : Math.max(window.innerHeight - 100, 300);
+
+  const worldCenterX = (viewportWidth / 2) / CANVAS_VIEW.zoom - CANVAS_VIEW.panX;
+  const worldCenterY = (viewportHeight / 2) / CANVAS_VIEW.zoom - CANVAS_VIEW.panY;
+
+  const moduleHalfW = (visuals?.size?.width || 100) / 2;
+  const moduleHalfH = (visuals?.size?.height || 60) / 2;
+  const spawnX = worldCenterX - moduleHalfW;
+  const spawnY = worldCenterY - moduleHalfH;
   
   Object.keys(activeSystem).forEach(key => delete activeSystem[key]);
   activeNodes.length = 0;
@@ -2010,10 +2069,12 @@ export function createModule(moduleName, moduleColor = '#455a64') {
   // Clear wires for the active tab
   const activeWires = getActiveWires();
   Object.keys(activeWires).forEach(key => delete activeWires[key]);
+
+  addModuleInstance(normalizedName, spawnX, spawnY);
   
   notifyStateChanged();
   refreshCanvas();
-  return moduleName;
+  return normalizedName;
 }
 
 function removeModuleInstancesFromSystem(system, wires, moduleName) {
@@ -2074,6 +2135,106 @@ function syncWiresToSystem(system, wires) {
       wireId: wireId
     });
   }
+}
+
+function renameModuleReferencesInSystem(system, oldName, newName) {
+  if (!system) return 0;
+
+  let updatedCount = 0;
+  for (const moduleInstance of Object.values(system)) {
+    if (!moduleInstance) continue;
+
+    if (moduleInstance.Truth === oldName) {
+      moduleInstance.Truth = newName;
+      delete moduleInstance.InternalState;
+      updatedCount++;
+    }
+  }
+
+  return updatedCount;
+}
+
+export function updateCustomModule(oldModuleName, newModuleName, moduleColor = '#455a64') {
+  const oldName = (oldModuleName || '').trim();
+  const requestedName = (newModuleName || '').trim();
+
+  if (!oldName || !requestedName) {
+    return { success: false, reason: 'invalid-name' };
+  }
+
+  const existingModule = TRUTHTABLE[oldName];
+  if (!existingModule || !existingModule.Subsystem) {
+    return { success: false, reason: 'module-not-found' };
+  }
+
+  const isSameName = oldName.toLowerCase() === requestedName.toLowerCase();
+  if (!isSameName && moduleNameExists(requestedName)) {
+    return { success: false, reason: 'name-exists' };
+  }
+
+  const normalizedColor = /^#[0-9a-fA-F]{6}$/.test(moduleColor)
+    ? moduleColor
+    : extractModuleColor(existingModule);
+
+  let inputNodes = Array.isArray(existingModule.InputNodes) ? existingModule.InputNodes : [];
+  let outputNodes = Array.isArray(existingModule.OutputNodes) ? existingModule.OutputNodes : [];
+
+  if (inputNodes.length === 0 && outputNodes.length === 0) {
+    const boundaries = getSubsystemBoundaryNodes(existingModule.Subsystem, existingModule.SubsystemWires || {});
+    inputNodes = boundaries.inputNodes;
+    outputNodes = boundaries.outputNodes;
+    existingModule.InputNodes = inputNodes;
+    existingModule.OutputNodes = outputNodes;
+  }
+
+  const visuals = buildCustomModuleVisuals(requestedName, inputNodes.length, outputNodes.length, normalizedColor);
+  existingModule.INPUT_PORTS = visuals.inputPorts;
+  existingModule.OUTPUT_PORTS = visuals.outputPorts;
+  existingModule.Graphic = visuals.graphic;
+  existingModule.Size = visuals.size;
+  existingModule.ModuleColor = normalizedColor;
+
+  if (!isSameName) {
+    for (const tabData of Object.values(TABS.tabs)) {
+      if (!tabData) continue;
+
+      renameModuleReferencesInSystem(tabData.SYSTEM, oldName, requestedName);
+
+      if (tabData.isEditTab && tabData.originalModuleName === oldName) {
+        tabData.originalModuleName = requestedName;
+        tabData.name = `Edit: ${requestedName}`;
+      }
+    }
+
+    for (const [moduleKey, moduleDef] of Object.entries(TRUTHTABLE)) {
+      if (moduleKey === oldName || !moduleDef?.Subsystem) continue;
+      renameModuleReferencesInSystem(moduleDef.Subsystem, oldName, requestedName);
+    }
+
+    const reorderedTruthTable = {};
+    for (const [key, value] of Object.entries(TRUTHTABLE)) {
+      if (key === oldName) {
+        reorderedTruthTable[requestedName] = value;
+      } else {
+        reorderedTruthTable[key] = value;
+      }
+    }
+
+    Object.keys(TRUTHTABLE).forEach(key => delete TRUTHTABLE[key]);
+    Object.assign(TRUTHTABLE, reorderedTruthTable);
+  }
+
+  notifyModuleUpdate();
+  notifyTabUpdate();
+  notifyViewUpdate();
+  refreshCanvas();
+  notifyStateChanged();
+
+  return {
+    success: true,
+    moduleName: requestedName,
+    color: normalizedColor
+  };
 }
 
 export function deleteCustomModuleEverywhere(moduleName) {

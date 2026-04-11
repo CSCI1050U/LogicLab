@@ -79,9 +79,9 @@
     <button 
       @click="showCreateModal"
       class="create-module-btn"
-      title="Create Custom Module"
+      :title="isEditTabActive ? 'Edit Module Name and Color' : 'Create Custom Module'"
     >
-      Create Module
+      {{ isEditTabActive ? 'Edit Name' : 'Create Module' }}
     </button>
   </div>
 </template>
@@ -99,7 +99,9 @@ import {
   getZoomPercentage,
   canZoomIn,
   canZoomOut,
-  registerViewUpdateCallback
+  registerViewUpdateCallback,
+  getAllTabs,
+  registerTabUpdateCallback
 } from '../sim.js';
 
 export default {
@@ -109,7 +111,8 @@ export default {
       currentSpeed: 2,
       isRunning: false,
       speedMultipliers: [0.25, 0.5, 1, 2, 4], // Speed multipliers: 0.25x, 0.5x, 1x, 2x, 4x
-      zoomUpdateTrigger: 0 
+      zoomUpdateTrigger: 0,
+      isEditTabActive: false
     };
   },
   computed: {
@@ -132,6 +135,10 @@ export default {
     registerViewUpdateCallback(() => {
       this.zoomUpdateTrigger++;
     });
+    registerTabUpdateCallback(() => {
+      this.updateActiveTabState();
+    });
+    this.updateActiveTabState();
   },
   watch: {
     '$options.computed.zoomPercentage'() {
@@ -193,8 +200,15 @@ export default {
       this.zoomUpdateTrigger++;
     },
 
+    updateActiveTabState() {
+      const activeTab = getAllTabs().find(tab => tab.isActive);
+      this.isEditTabActive = !!activeTab?.isEditTab;
+    },
+
     showCreateModal() {
-      this.$emit('showCreateModal');
+      this.$emit('showCreateModal', {
+        mode: this.isEditTabActive ? 'edit' : 'create'
+      });
     }
   }
 };

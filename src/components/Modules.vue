@@ -131,7 +131,14 @@ export default {
     },
     
     filteredModulesArray() {
-      return Object.entries(this.filteredModules);
+      const getPriority = (module) =>
+        module?.Categories?.includes("Basic Gates") ? 0 :
+        this.isCustomModule(module) ? 1 :
+        module?.Categories?.includes("Advanced Components") ? 2 : 3;
+
+      return Object.entries(this.filteredModules).sort(([, a], [, b]) =>
+        this.selectedCategory === "All" ? getPriority(a) - getPriority(b) : 0
+      );
     },
     
     canScrollLeft() {

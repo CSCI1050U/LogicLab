@@ -4,7 +4,7 @@
       <button class="close-btn" @click="cancel">×</button>
       
       <div class="modal-content">
-        <h3>Create New Module</h3>
+        <h3>{{ modalTitle }}</h3>
         
         <div class="input-group">
           <label for="module-name">Module Name:</label>
@@ -14,7 +14,7 @@
             type="text"
             placeholder="Enter module name"
             class="name-input"
-            @keyup.enter="create"
+            @keyup.enter="submit"
             @keyup.escape="cancel"
             ref="nameInput"
           />
@@ -37,7 +37,7 @@
         
         <div class="button-group">
           <button class="cancel-btn" @click="cancel">Cancel</button>
-          <button class="create-btn" @click="create" :disabled="!canCreate">Create</button>
+          <button class="create-btn" @click="submit" :disabled="!canCreate">{{ submitLabel }}</button>
         </div>
       </div>
     </div>
@@ -51,6 +51,18 @@ export default {
     isVisible: {
       type: Boolean,
       default: false
+    },
+    mode: {
+      type: String,
+      default: 'create'
+    },
+    initialModuleName: {
+      type: String,
+      default: ''
+    },
+    initialModuleColor: {
+      type: String,
+      default: '#455a64'
     }
   },
   data() {
@@ -76,30 +88,50 @@ export default {
   computed: {
     canCreate() {
       return this.moduleName.trim().length > 0;
+    },
+    isEditMode() {
+      return this.mode === 'edit';
+    },
+    modalTitle() {
+      return this.isEditMode ? 'Edit Module' : 'Create New Module';
+    },
+    submitLabel() {
+      return this.isEditMode ? 'Update' : 'Create';
     }
   },
   watch: {
     isVisible(newValue) {
       if (newValue) {
+        this.initializeFields();
         this.$nextTick(() => {
           if (this.$refs.nameInput) {
             this.$refs.nameInput.focus();
+            this.$refs.nameInput.select();
           }
         });
       } else {
-        this.moduleName = '';
-        this.selectedColor = '#455a64';
+        this.resetFields();
       }
     }
   },
   methods: {
+    initializeFields() {
+      this.moduleName = (this.initialModuleName || '').trim();
+      this.selectedColor = this.initialModuleColor || '#455a64';
+    },
+
+    resetFields() {
+      this.moduleName = '';
+      this.selectedColor = '#455a64';
+    },
+
     cancel() {
       this.$emit('cancel');
     },
     
-    create() {
+    submit() {
       if (this.canCreate) {
-        this.$emit('create', {
+        this.$emit('submit', {
           name: this.moduleName.trim(),
           color: this.selectedColor
         });
