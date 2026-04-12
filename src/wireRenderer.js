@@ -12,21 +12,23 @@ export function generateOrthogonalPath(x1, y1, x2, y2, midXOffset = 0, zoom = 1)
   let midX = (x1 + x2) / 2 + midXOffset;
   const midY = (y1 + y2) / 2;
 
-  const minMidX = Math.min(x1, x2) + 30;
-  const maxMidX = Math.max(x1, x2) - 30;
+  const minMidX = Math.min(x1, x2);
+  const maxMidX = Math.max(x1, x2);
   midX = Math.max(minMidX, Math.min(maxMidX, midX));
 
   const dy = y2 - y1;
   const s = dy > 0 ? 1 : (dy < 0 ? -1 : 1);
   const verticalDistance = Math.abs(dy);
-  const radius = zoom <= 0.75 ? 0 : 15;
-  const rV = verticalDistance <= 1 ? 0 : Math.min(radius, verticalDistance / 2);
-  const rH = Math.min(Math.abs(midX - x1), Math.abs(x2 - midX));
-  const r = Math.min(rV, rH);
+  const maxCornerRadius = zoom <= 0.75 ? 0 : 15;
+  const verticalRadiusLimit = verticalDistance <= 1 ? 0 : Math.min(maxCornerRadius, verticalDistance / 2);
+  const startHorizontal = Math.abs(midX - x1);
+  const endHorizontal = Math.abs(x2 - midX);
+  const startRadius = Math.min(verticalRadiusLimit, startHorizontal);
+  const endRadius = Math.min(verticalRadiusLimit, endHorizontal);
 
   const startDir = midX > x1 ? 1 : -1;
   const endDir = x2 > midX ? 1 : -1;
-  const path = `M ${x1} ${y1} L ${midX - startDir * r} ${y1} Q ${midX} ${y1} ${midX} ${y1 + s * r} L ${midX} ${y2 - s * r} Q ${midX} ${y2} ${midX + endDir * r} ${y2} L ${x2} ${y2}`;
+  const path = `M ${x1} ${y1} L ${midX - startDir * startRadius} ${y1} Q ${midX} ${y1} ${midX} ${y1 + s * startRadius} L ${midX} ${y2 - s * endRadius} Q ${midX} ${y2} ${midX + endDir * endRadius} ${y2} L ${x2} ${y2}`;
 
   // Build segments for parametric point-along-path calculations
   const segments = [

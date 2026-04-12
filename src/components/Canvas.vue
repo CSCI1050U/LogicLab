@@ -257,7 +257,7 @@
       </template>
 
       <div class="trash-zone" ref="trashZone">
-        🗑️
+        Delete
       </div>
     </div>
 
@@ -639,20 +639,30 @@ export default {
     },
 
     checkIfOverTrash(worldX, worldY) {
+      if (!this.$refs.trashZone || !this.activeKey || !this.SYSTEM[this.activeKey]) return;
+
       const trashRect = this.$refs.trashZone.getBoundingClientRect();
       const canvasRect = this.$refs.canvas.getBoundingClientRect();
+
+      const module = this.SYSTEM[this.activeKey];
+      const moduleDef = this.TRUTHTABLE[module.Truth] || {};
+      const moduleWidth = moduleDef.Size?.width || 100;
+      const moduleHeight = moduleDef.Size?.height || 60;
       
       const screenX = (worldX + this.CANVAS_VIEW.panX) * this.CANVAS_VIEW.zoom;
       const screenY = (worldY + this.CANVAS_VIEW.panY) * this.CANVAS_VIEW.zoom;
+
+      const centerScreenX = screenX + (moduleWidth * this.CANVAS_VIEW.zoom) / 2;
+      const centerScreenY = screenY + (moduleHeight * this.CANVAS_VIEW.zoom) / 2;
       
-      const absX = canvasRect.left + screenX;
-      const absY = canvasRect.top + screenY;
+      const absX = canvasRect.left + centerScreenX;
+      const absY = canvasRect.top + centerScreenY;
       
       this.isOverTrash =
-        absX + 50 > trashRect.left &&
-        absX + 50 < trashRect.right &&
-        absY + 50 > trashRect.top &&
-        absY + 50 < trashRect.bottom;
+        absX > trashRect.left &&
+        absX < trashRect.right &&
+        absY > trashRect.top &&
+        absY < trashRect.bottom;
 
       this.$refs.trashZone.style.backgroundColor = this.isOverTrash
         ? "#ff6666"
@@ -1490,9 +1500,10 @@ export default {
 
 .trash-zone {
   position: absolute;
-  bottom: 8px;
-  left: 3%;
-  transform: translateX(-50%);
+  bottom: 12px;
+  left: 12px;
+  transform: scale(1);
+  transform-origin: center;
   width: 80px;
   height: 80px;
   border-radius: 50%;
@@ -1501,13 +1512,14 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 32px;
+  font-size: 14px;
+  font-weight: 600;
   opacity: 0.85;
   transition: background-color 0.2s ease, transform 0.2s ease;
   z-index: 20;
 }
 
 .trash-zone:hover {
-  transform: translateX(-50%) scale(1.1);
+  transform: scale(1.1);
 }
 </style>
