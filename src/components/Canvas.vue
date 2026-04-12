@@ -221,7 +221,13 @@
           @pointerdown="startMove(key, $event)"
           @click="moduleSelected(key, $event)"
         >
-          <div v-if="module.Label" class="module-label">{{ module.Label }}</div>
+          <div
+            v-if="module.Label"
+            class="module-label"
+            :class="`module-label-${getLabelSide(module)}`"
+          >
+            {{ module.Label }}
+          </div>
           <div class="module-body" v-html="getModuleGraphic(module)"></div>
 
           <div
@@ -954,6 +960,14 @@ export default {
       return svg;
     },
 
+    getLabelSide(module) {
+      const side = module?.LabelSide;
+      if (side === 'top' || side === 'right' || side === 'bottom' || side === 'left') {
+        return side;
+      }
+      return 'top';
+    },
+
     startCanvasPan(e) {
       if (this.activeKey || this.wireState.draggingWire || this.wireState.draggingMidpoint) {
         return;
@@ -1356,9 +1370,6 @@ export default {
 
 .module-label {
   position: absolute;
-  bottom: 100%;
-  left: 50%;
-  transform: translateX(-50%);
   white-space: nowrap;
   font-size: 12px;
   font-weight: 600;
@@ -1369,9 +1380,36 @@ export default {
   padding: 2px 6px;
   pointer-events: none;
   user-select: none;
-  margin-bottom: 4px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
   line-height: 1.3;
+}
+
+.module-label-top {
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-bottom: -3px;
+}
+
+.module-label-right {
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  margin-left: 4px;
+}
+
+.module-label-bottom {
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 4px;
+}
+
+.module-label-left {
+  right: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  margin-right: 4px;
 }
 
 .port {

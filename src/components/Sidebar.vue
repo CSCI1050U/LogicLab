@@ -68,6 +68,23 @@
           @keyup.enter="saveLabel"
           @keyup.esc="cancelLabelModal"
         />
+        <div class="label-side-selector">
+          <p class="label-side-title">Label Position</p>
+          <div class="label-side-segmented" role="group" aria-label="Select label position">
+            <button
+              v-for="side in labelSides"
+              :key="side"
+              type="button"
+              class="label-side-btn"
+              :class="{ 'label-side-btn-active': selectedLabelSide === side }"
+              :disabled="!availableLabelSides.includes(side)"
+              :title="availableLabelSides.includes(side) ? `Place label on ${side}` : `${side} side unavailable (port present)`"
+              @click="selectLabelSide(side)"
+            >
+              {{ side.charAt(0).toUpperCase() + side.slice(1) }}
+            </button>
+          </div>
+        </div>
         <div class="label-modal-actions">
           <button class="label-save-btn" @click="saveLabel">Save</button>
           <button class="label-cancel-btn" @click="cancelLabelModal">Cancel</button>
@@ -99,7 +116,8 @@ export default {
       selectedModule: null,
       selectedKey: null,
       showLabelModal: false,
-      labelText: ''
+      labelText: '',
+      selectedLabelSide: 'top'
     };
   },
   computed: {
@@ -111,6 +129,12 @@ export default {
     isWirePort() {
       if (!this.selectedModule) return false;
       return !!TRUTHTABLE[this.selectedModule.Truth]?.isWirePort;
+    },
+    labelSides() {
+      return ['top', 'right', 'bottom', 'left'];
+    },
+    availableLabelSides() {
+      return this.labelSides.filter(side => !this.hasPortsOnSide(side));
     }
   },
 
@@ -180,6 +204,10 @@ export default {
 
     showLabelEditor() {
       this.labelText = this.selectedModule?.Label || '';
+      const preferredSide = this.selectedModule?.LabelSide || 'top';
+      this.selectedLabelSide = this.availableLabelSides.includes(preferredSide)
+        ? preferredSide
+        : (this.availableLabelSides[0] || 'top');
       this.showLabelModal = true;
       this.$nextTick(() => {
         if (this.$refs.labelInput) {
@@ -189,18 +217,53 @@ export default {
       });
     },
 
+    hasPortsOnSide(side) {
+      if (!this.selectedModule) return false;
+      const moduleDef = TRUTHTABLE[this.selectedModule.Truth] || {};
+      const width = moduleDef?.Size?.width || 100;
+      const height = moduleDef?.Size?.height || 60;
+      const inputPorts = moduleDef?.INPUT_PORTS || [];
+      const outputPorts = moduleDef?.OUTPUT_PORTS || [];
+      const allPorts = [...inputPorts, ...outputPorts];
+
+      return allPorts.some(port => {
+        if (!port || typeof port.x !== 'number' || typeof port.y !== 'number') return false;
+        return this.getPortSide(width, height, port) === side;
+      });
+    },
+
+    getPortSide(width, height, port) {
+      const centerX = width / 2;
+      const centerY = height / 2;
+      const dx = port.x - centerX;
+      const dy = port.y - centerY;
+
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        return dx >= 0 ? 'right' : 'left';
+      }
+      return dy >= 0 ? 'bottom' : 'top';
+    },
+
+    selectLabelSide(side) {
+      if (this.availableLabelSides.includes(side)) {
+        this.selectedLabelSide = side;
+      }
+    },
+
     saveLabel() {
       if (this.selectedKey) {
-        setModuleLabel(this.selectedKey, this.labelText.trim());
+        setModuleLabel(this.selectedKey, this.labelText.trim(), this.selectedLabelSide);
         this.updateSelectedModuleInfo();
       }
       this.showLabelModal = false;
       this.labelText = '';
+      this.selectedLabelSide = 'top';
     },
 
     cancelLabelModal() {
       this.showLabelModal = false;
       this.labelText = '';
+      this.selectedLabelSide = 'top';
     },
 
     removeLabel() {
@@ -210,6 +273,7 @@ export default {
       }
       this.showLabelModal = false;
       this.labelText = '';
+      this.selectedLabelSide = 'top';
     },
   },
 };
@@ -427,6 +491,63 @@ button:active {
   display: flex;
   gap: 8px;
   margin-top: 16px;
+}
+
+.label-side-selector {
+  margin-top: 14px;
+}
+
+.label-side-title {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--side-title-color, #444);
+}
+
+.label-side-segmented {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--side-detail-border, #ccc);
+  border-radius: 10px;
+  background: var(--side-bg, #fff);
+}
+
+.label-side-btn {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  border: 1px solid var(--side-detail-border, #bbb);
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--side-text-color, #444);
+  background: var(--side-detail-bg, #f7f7f7);
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.15s ease;
+}
+
+.label-side-btn:hover:not(:disabled) {
+  border-color: #8b5cf6;
+  color: #6d28d9;
+  background: rgba(139, 92, 246, 0.08);
+}
+
+.label-side-btn-active {
+  border-color: #8b5cf6;
+  color: #fff;
+  background: #8b5cf6;
+}
+
+.label-side-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  border-style: dashed;
 }
 
 .label-save-btn {

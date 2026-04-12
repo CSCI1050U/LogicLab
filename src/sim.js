@@ -1067,7 +1067,7 @@ function extractModuleColor(moduleDef) {
 
 function buildCustomModuleVisuals(moduleName, numInputs, numOutputs, moduleColor = '#455a64') {
   const baseHeight = 30;
-  const portSpacing = 11;
+  const portSpacing = 20;
   const maxPorts = Math.max(numInputs, numOutputs);
   const moduleHeight = baseHeight + (maxPorts > 1 ? (maxPorts - 1) * portSpacing : 0);
 
@@ -1092,14 +1092,20 @@ function buildCustomModuleVisuals(moduleName, numInputs, numOutputs, moduleColor
   const inputPorts = [];
   const outputPorts = [];
 
+  const getPortCenterY = (index, totalPorts) => {
+    if (totalPorts <= 1) return centerY;
+    const firstPortY = centerY - ((totalPorts - 1) * portSpacing) / 2;
+    return firstPortY + index * portSpacing;
+  };
+
   for (let i = 0; i < numInputs; i++) {
-    const portY = leftTopY + (leftSideHeight / (numInputs + 1)) * (i + 1);
-    inputPorts.push({ x: 4, y: portY - 2 });
+    const portY = getPortCenterY(i, numInputs);
+    inputPorts.push({ x: 6, y: portY });
   }
 
   for (let i = 0; i < numOutputs; i++) {
-    const portY = rightTopY + (rightSideHeight / (numOutputs + 1)) * (i + 1);
-    outputPorts.push({ x: rightX - 4, y: portY - 2 });
+    const portY = getPortCenterY(i, numOutputs);
+    outputPorts.push({ x: rightX - 2, y: portY });
   }
 
   const fillColor = lightenColor(moduleColor, 0.7);
@@ -1244,7 +1250,8 @@ export function addModuleInstance(name, x = 0, y = 0) {
       x: snapToGrid(x),
       y: snapToGrid(y)
     },
-    Label: ""
+    Label: "",
+    LabelSide: "top"
   };
 
   if (name == "IN" || name == "CLOCK") {
@@ -1260,10 +1267,13 @@ export function addModuleInstance(name, x = 0, y = 0) {
   return key;
 }
 
-export function setModuleLabel(key, label) {
+export function setModuleLabel(key, label, side = null) {
   const activeSystem = getActiveSystem();
   if (activeSystem[key]) {
     activeSystem[key].Label = label;
+    if (typeof side === 'string' && ['top', 'right', 'bottom', 'left'].includes(side)) {
+      activeSystem[key].LabelSide = side;
+    }
     notifyStateChanged();
     refreshCanvas();
   }
