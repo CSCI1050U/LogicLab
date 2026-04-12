@@ -34,7 +34,7 @@
           <div
             v-for="([name, object]) in visibleModules"
             :key="name"
-            class="module-item"
+            :class="['module-item', { 'custom-module-item': isCustomModule(object) }]"
             draggable="true"
             @dragstart="onDragStart(name, $event)"
             :title="name"
@@ -485,9 +485,8 @@ export default {
   width: 74px;
   height: 80px;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   padding: 4px 5px;
   transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
   cursor: grab;
@@ -495,6 +494,7 @@ export default {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
   flex-shrink: 0;
   position: relative;
+  overflow: visible;
 }
 
 .module-options {
@@ -557,35 +557,56 @@ export default {
 }
 
 .module-graphic {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  right: 5px;
+  bottom: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
-  flex: 1;
-  width: 100%;
+  overflow: hidden;
 }
 
-.module-graphic svg {
-  width: 90%;
-  height: 90%;
+.module-graphic :deep(svg) {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100%;
+  max-height: 100%;
   pointer-events: none;
   display: block;
   position: relative;
   z-index: 1;
+  overflow: visible;
+}
+
+.module-graphic :deep(svg *) {
+  vector-effect: non-scaling-stroke;
+}
+
+.custom-module-item .module-graphic :deep(text) {
+  display: none;
 }
 
 .module-name {
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: 4px;
+  height: 10px;
   font-size: 10px;
   font-weight: 500;
   color: var(--mod-name-color);
   text-align: center;
   line-height: 1.1;
-  margin-top: 2px;
+  margin-top: 0;
   word-wrap: break-word;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  width: 100%;
-  max-width: 66px;
+  width: auto;
+  max-width: none;
+  z-index: 2;
 }
 
 .module-item:hover {
@@ -688,10 +709,15 @@ export default {
     width: 59px;
     height: 65px;
   }
-  
+
+  .module-graphic {
+    bottom: 13px;
+  }
+
   .module-name {
     font-size: 9px;
-    max-width: 55px;
+    height: 9px;
+    line-height: 1;
   }
   
   .modules-content {

@@ -1108,11 +1108,15 @@ function buildCustomModuleVisuals(moduleName, numInputs, numOutputs, moduleColor
   const maxHeight = Math.max(leftSideHeight, rightSideHeight);
   const svgTopY = centerY - (maxHeight / 2) - 8;
   const svgHeight = maxHeight + 16;
-  const svgWidth = rightX + 40;
+  const svgPaddingX = 8;
+  const contentMinX = Math.min(leftX, 4);
+  const contentMaxX = Math.max(rightX, rightX - 4);
+  const svgMinX = contentMinX - svgPaddingX;
+  const svgWidth = (contentMaxX - contentMinX) + (svgPaddingX * 2);
   const textCenterX = leftX + moduleWidth / 2;
 
   const graphic = `
-  <svg viewBox="0 ${svgTopY} ${svgWidth} ${svgHeight}" xmlns="http://www.w3.org/2000/svg">
+  <svg viewBox="${svgMinX} ${svgTopY} ${svgWidth} ${svgHeight}" xmlns="http://www.w3.org/2000/svg">
     <path d="${shapePath}" fill="${fillColor}" stroke="${moduleColor}" stroke-width="2"/>
     <text x="${textCenterX}" y="${centerY + 3}" text-anchor="middle" font-size="9" fill="#263238" font-family="Arial, sans-serif" font-weight="500">${moduleName}</text>
   </svg>
