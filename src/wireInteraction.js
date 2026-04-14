@@ -226,9 +226,14 @@ export function getPreviewWirePath(state) {
   if (!startPos) return "";
   
   const sourceModule = getActiveSystem()[fromKey];
-  const midXOffset = (sourceModule?.Truth === 'WIRE_PORT')
-    ? (startPos.x + (state.dragEndPoint.x >= startPos.x ? 30 : -30)) - ((startPos.x + state.dragEndPoint.x) / 2)
-    : 0;
+  const midXOffset = (() => {
+    if (sourceModule?.Truth !== 'WIRE_PORT') return 0;
+    const startWorldX = startPos.x / canvasView.zoom - canvasView.panX;
+    const endWorldX = state.dragEndPoint.x / canvasView.zoom - canvasView.panX;
+    const desiredMidXWorld = startWorldX + (endWorldX >= startWorldX ? 30 : -30);
+    const worldOffset = desiredMidXWorld - ((startWorldX + endWorldX) / 2);
+    return worldOffset * canvasView.zoom;
+  })();
 
   return getPreviewPath(startPos.x, startPos.y, state.dragEndPoint.x, state.dragEndPoint.y, midXOffset);
 }
@@ -255,7 +260,8 @@ export function moveMidpoint(state, event) {
   
   const wire = getWireById(state.draggingMidpoint.wireId);
   if (wire) {
-    wire.midXOffset = (wire.midXOffset || 0) + deltaX;
+    const worldDeltaX = deltaX / CANVAS_VIEW.zoom;
+    wire.midXOffset = (wire.midXOffset || 0) + worldDeltaX;
     updateWireMidXOffset(state.draggingMidpoint.wireId, wire.midXOffset);
   }
   

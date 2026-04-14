@@ -7,6 +7,19 @@ function getPortAnchorOffset(gate, truthTable) {
   return truthTable[gate.Truth]?.isWirePort ? 5 : 7;
 }
 
+function isSourcePortActive(wire, system) {
+  const srcGate = system[wire.source.moduleKey];
+  if (!srcGate) return false;
+
+  const state = srcGate.State;
+  if (Array.isArray(state)) {
+    const portIndex = wire.source?.portIndex ?? 0;
+    return Number(state[portIndex]) === 1;
+  }
+
+  return Number(state) === 1;
+}
+
 
 export function generateOrthogonalPath(x1, y1, x2, y2, midXOffset = 0, zoom = 1) {
   let midX = (x1 + x2) / 2 + midXOffset;
@@ -19,7 +32,7 @@ export function generateOrthogonalPath(x1, y1, x2, y2, midXOffset = 0, zoom = 1)
   const dy = y2 - y1;
   const s = dy > 0 ? 1 : (dy < 0 ? -1 : 1);
   const verticalDistance = Math.abs(dy);
-  const maxCornerRadius = zoom <= 0.75 ? 0 : 15;
+  const maxCornerRadius = 15 * zoom;
   const verticalRadiusLimit = verticalDistance <= 1 ? 0 : Math.min(maxCornerRadius, verticalDistance / 2);
   const startHorizontal = Math.abs(midX - x1);
   const endHorizontal = Math.abs(x2 - midX);
@@ -173,8 +186,7 @@ export function computeRenderedWire(wire, system, truthTable, canvasView, isHove
   const tgtPos = getInputPortScreenPos(wire.target.moduleKey, wire.target.portIndex, system, truthTable, canvasView);
   if (!srcPos || !tgtPos) return null;
 
-  const srcGate = system[wire.source.moduleKey];
-  const color = srcGate && srcGate.State === 1 ? "#4caf50" : "#777";
+  const color = isSourcePortActive(wire, system) ? "#4caf50" : "#777";
 
   // If this wire branches from a parent, the start point is the branch point on the parent
   let x1 = srcPos.x;
@@ -189,7 +201,7 @@ export function computeRenderedWire(wire, system, truthTable, canvasView, isHove
     }
   }
 
-  const result = generateOrthogonalPath(x1, y1, tgtPos.x, tgtPos.y, wire.midXOffset || 0, canvasView.zoom);
+  const result = generateOrthogonalPath(x1, y1, tgtPos.x, tgtPos.y, (wire.midXOffset || 0) * canvasView.zoom, canvasView.zoom);
   
   // Compute branch stem dots (where child wires branch off this wire)
   let branchStems = [];
@@ -247,7 +259,7 @@ function computeParentWireSegments(wireId, system, truthTable, canvasView) {
     }
   }
 
-  const result = generateOrthogonalPath(x1, y1, tgtPos.x, tgtPos.y, wire.midXOffset || 0, canvasView.zoom);
+  const result = generateOrthogonalPath(x1, y1, tgtPos.x, tgtPos.y, (wire.midXOffset || 0) * canvasView.zoom, canvasView.zoom);
   return { segments: result.segments, midX: result.midX, midY: result.midY };
 }
 

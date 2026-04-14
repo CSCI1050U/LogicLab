@@ -551,8 +551,10 @@ export function createWire(sourceKey, sourcePort, targetKey, targetPort, parentW
     const sourcePos = getPortScreenPos(sourceKey, sourcePort, 'OUTPUT_PORTS');
     const targetPos = getPortScreenPos(targetKey, targetPort, 'INPUT_PORTS');
     if (sourcePos && targetPos) {
-      const desiredMidX = sourcePos.x + (targetPos.x >= sourcePos.x ? 30 : -30);
-      midXOffset = desiredMidX - ((sourcePos.x + targetPos.x) / 2);
+      const sourceWorldX = sourcePos.x / CANVAS_VIEW.zoom - CANVAS_VIEW.panX;
+      const targetWorldX = targetPos.x / CANVAS_VIEW.zoom - CANVAS_VIEW.panX;
+      const desiredMidXWorld = sourceWorldX + (targetWorldX >= sourceWorldX ? 30 : -30);
+      midXOffset = desiredMidXWorld - ((sourceWorldX + targetWorldX) / 2);
     }
   }
 
