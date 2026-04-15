@@ -577,7 +577,10 @@ export function createWire(sourceKey, sourcePort, targetKey, targetPort, parentW
 
 export function deleteWire(wireId) {
   const wires = getActiveWires();
-  if (!wires[wireId]) return false;
+  const wireToDelete = wires[wireId];
+  if (!wireToDelete) return false;
+
+  const detachedTargetKey = wireToDelete.target?.moduleKey || null;
   
   // Reparent children: any wire that branched from this wire becomes a root wire
   for (const [id, wire] of Object.entries(wires)) {
@@ -591,6 +594,14 @@ export function deleteWire(wireId) {
   
   // Sync to module Inputs/Outputs for backward compatibility
   syncWiresToModules();
+
+  if (detachedTargetKey) {
+    const activeSystem = getActiveSystem();
+    const activeNodes = getActiveCurrentNodes();
+    if (activeSystem[detachedTargetKey] && !activeNodes.includes(detachedTargetKey)) {
+      activeNodes.push(detachedTargetKey);
+    }
+  }
   
   markEditTabAsModified();
   notifyStateChanged();
@@ -1909,7 +1920,10 @@ export function resolve_node(node) {
       }
     }
 
-    if (inputs.length == 0) {
+    const inputPorts = moduleDef?.INPUT_PORTS || [];
+    const hasInputPorts = inputPorts.length > 0;
+
+    if (inputs.length === 0 && !hasInputPorts) {
       inputs.push(normalizeSignal(activeSystem[node]["State"]));
     }
 
