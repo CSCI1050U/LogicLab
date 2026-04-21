@@ -181,21 +181,6 @@
             @mouseleave="onWireLeave(wire.wireId)"
             @pointerdown.stop="onBranchDrag(wire.wireId, wire.cursorDot.t, $event)"
           />
-          <!-- Branch stem dots (where child wires connect) -->
-          <circle
-            v-for="stem in wire.branchStems"
-            :key="'stem-' + stem.childWireId"
-            :cx="stem.x"
-            :cy="stem.y"
-            r="5"
-            fill="#999"
-            stroke="#666"
-            stroke-width="1"
-            class="stem-dot"
-            @mouseenter="onWireHover(wire.wireId, $event)"
-            @mouseleave="onWireLeave(wire.wireId)"
-            @pointerdown.stop="onStemDrag(stem.childWireId, wire.wireId, $event)"
-          />
         </g>
         <path
           v-if="wireState.draggingWire"
@@ -327,9 +312,6 @@ import {
   startMidpointDrag as wiStartMidpointDrag,
   moveMidpoint as wiMoveMidpoint,
   stopMidpointDrag as wiStopMidpointDrag,
-  startStemDrag as wiStartStemDrag,
-  moveStem as wiMoveStem,
-  stopStemDrag as wiStopStemDrag,
   setHoveredWire,
   updateHoverMousePos,
   clearHoveredWire
@@ -769,7 +751,6 @@ export default {
 
     onWireLeave(wireId) {
       if (this.wireState.draggingMidpoint) return;
-      if (this.wireState.draggingStem) return;
       clearHoveredWire(this.wireState);
       this.$forceUpdate();
     },
@@ -782,24 +763,6 @@ export default {
       const dy = this.wireState.hoverMousePos.y - wire.midY;
       const hoverRadius = 14;
       return (dx * dx + dy * dy) <= (hoverRadius * hoverRadius);
-    },
-
-    onStemDrag(childWireId, parentWireId, e) {
-      wiStartStemDrag(this.wireState, childWireId, parentWireId, e);
-      this._stemMoveHandler = (evt) => {
-        wiMoveStem(this.wireState, evt, this.$refs.canvas);
-        this.$forceUpdate();
-      };
-      this._stemStopHandler = () => {
-        wiStopStemDrag(this.wireState);
-        window.removeEventListener("pointermove", this._stemMoveHandler);
-        window.removeEventListener("pointerup", this._stemStopHandler);
-        this._stemMoveHandler = null;
-        this._stemStopHandler = null;
-        this.$forceUpdate();
-      };
-      window.addEventListener("pointermove", this._stemMoveHandler);
-      window.addEventListener("pointerup", this._stemStopHandler);
     },
 
     onMidpointDrag(wireId, e) {

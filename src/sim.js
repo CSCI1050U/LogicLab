@@ -538,7 +538,7 @@ function getPortScreenPos(moduleKey, portIndex, portType) {
 
 // --- Wire CRUD functions ---
 
-export function createWire(sourceKey, sourcePort, targetKey, targetPort, parentWireId = null, branchT = null) {
+export function createWire(sourceKey, sourcePort, targetKey, targetPort) {
   const wires = getActiveWires();
   const activeTab = TABS.tabs[TABS.activeTabId];
   if (!activeTab.nextWireId) activeTab.nextWireId = 1;
@@ -562,8 +562,6 @@ export function createWire(sourceKey, sourcePort, targetKey, targetPort, parentW
     id: wireId,
     source: { moduleKey: sourceKey, portIndex: sourcePort },
     target: { moduleKey: targetKey, portIndex: targetPort },
-    parentWireId: parentWireId,
-    branchT: branchT,
     midXOffset: midXOffset
   };
   
@@ -581,14 +579,6 @@ export function deleteWire(wireId) {
   if (!wireToDelete) return false;
 
   const detachedTargetKey = wireToDelete.target?.moduleKey || null;
-  
-  // Reparent children: any wire that branched from this wire becomes a root wire
-  for (const [id, wire] of Object.entries(wires)) {
-    if (wire.parentWireId === wireId) {
-      wire.parentWireId = null;
-      wire.branchT = null;
-    }
-  }
   
   delete wires[wireId];
   
@@ -640,13 +630,6 @@ export function deleteWiresForModule(moduleKey) {
     id => wires[id].source.moduleKey === moduleKey || wires[id].target.moduleKey === moduleKey
   );
   for (const id of toDelete) {
-    // Reparent children before deleting
-    for (const [otherId, wire] of Object.entries(wires)) {
-      if (wire.parentWireId === id) {
-        wire.parentWireId = null;
-        wire.branchT = null;
-      }
-    }
     delete wires[id];
   }
 }
@@ -655,13 +638,6 @@ export function updateWireMidXOffset(wireId, offset) {
   const wires = getActiveWires();
   if (wires[wireId]) {
     wires[wireId].midXOffset = offset;
-  }
-}
-
-export function updateWireBranchT(wireId, newT) {
-  const wires = getActiveWires();
-  if (wires[wireId]) {
-    wires[wireId].branchT = newT;
   }
 }
 
@@ -733,8 +709,6 @@ export function migrateToWireModel(tabData) {
         id: wireId,
         source: { moduleKey: key, portIndex: sourcePort },
         target: { moduleKey: targetKey, portIndex: targetPort },
-        parentWireId: null,
-        branchT: null,
         midXOffset: midXOffset
       };
     }
@@ -2119,14 +2093,6 @@ function removeModuleInstancesFromSystem(system, wires, moduleName) {
   for (const [wireId, wire] of Object.entries(wires)) {
     if (keysToRemove.has(wire.source.moduleKey) || keysToRemove.has(wire.target.moduleKey)) {
       delete wires[wireId];
-    }
-  }
-
-  const existingWireIds = new Set(Object.keys(wires));
-  for (const wire of Object.values(wires)) {
-    if (wire.parentWireId && !existingWireIds.has(wire.parentWireId)) {
-      wire.parentWireId = null;
-      wire.branchT = null;
     }
   }
 

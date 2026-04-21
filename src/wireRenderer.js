@@ -136,7 +136,7 @@ export function pointAlongSegments(segments, t) {
  * @param {number} midY - midpoint control Y position
  * @param {number} minDistance - min pixel distance from midpoint/endpoints to hide dot
  */
-export function computeCursorDot(segments, mouseX, mouseY, midX, midY, stemPositions = [], minDistance = 20) {
+export function computeCursorDot(segments, mouseX, mouseY, midX, midY, minDistance = 20) {
   const total = totalSegmentLength(segments);
   if (total < minDistance * 2) return null;
 
@@ -170,13 +170,6 @@ export function computeCursorDot(segments, mouseX, mouseY, midX, midY, stemPosit
   const marginT = minDistance / total;
   if (bestT < marginT || bestT > 1 - marginT) return null;
 
-  // Don't show if too close to any existing branch stem dot
-  for (const stem of stemPositions) {
-    const dxS = snapPoint.x - stem.x;
-    const dyS = snapPoint.y - stem.y;
-    if (Math.sqrt(dxS * dxS + dyS * dyS) < minDistance) return null;
-  }
-
   return { x: snapPoint.x, y: snapPoint.y, t: bestT };
 }
 
@@ -188,37 +181,12 @@ export function computeRenderedWire(wire, system, truthTable, canvasView, isHove
 
   const color = isSourcePortActive(wire, system) ? "#4caf50" : "#777";
 
-  // If this wire branches from a parent, the start point is the branch point on the parent
-  let x1 = srcPos.x;
-  let y1 = srcPos.y;
-
-  if (wire.parentWireId && wire.branchT !== null) {
-    const parentWireRendered = computeParentWireSegments(wire.parentWireId, system, truthTable, canvasView);
-    if (parentWireRendered) {
-      const branchPoint = pointAlongSegments(parentWireRendered.segments, wire.branchT);
-      x1 = branchPoint.x;
-      y1 = branchPoint.y;
-    }
-  }
-
-  const result = generateOrthogonalPath(x1, y1, tgtPos.x, tgtPos.y, (wire.midXOffset || 0) * canvasView.zoom, canvasView.zoom);
-  
-  // Compute branch stem dots (where child wires branch off this wire)
-  let branchStems = [];
-  if (isHovered) {
-    const allWires = getActiveWires();
-    for (const [childId, childWire] of Object.entries(allWires)) {
-      if (childWire.parentWireId === wire.id && childWire.branchT !== null) {
-        const pt = pointAlongSegments(result.segments, childWire.branchT);
-        branchStems.push({ x: pt.x, y: pt.y, t: childWire.branchT, childWireId: childWire.id });
-      }
-    }
-  }
+  const result = generateOrthogonalPath(srcPos.x, srcPos.y, tgtPos.x, tgtPos.y, (wire.midXOffset || 0) * canvasView.zoom, canvasView.zoom);
 
   // Compute cursor-following branch dot (single dot, or null)
   let cursorDot = null;
   if (isHovered && mousePos) {
-    cursorDot = computeCursorDot(result.segments, mousePos.x, mousePos.y, result.midX, result.midY, branchStems);
+    cursorDot = computeCursorDot(result.segments, mousePos.x, mousePos.y, result.midX, result.midY);
   }
 
   return {
@@ -229,43 +197,14 @@ export function computeRenderedWire(wire, system, truthTable, canvasView, isHove
     midY: result.midY,
     segments: result.segments,
     cursorDot,
-    branchStems,
     source: wire.source,
-    target: wire.target,
-    parentWireId: wire.parentWireId
+    target: wire.target
   };
-}
-
-
-function computeParentWireSegments(wireId, system, truthTable, canvasView) {
-  const wires = getActiveWires();
-  const wire = wires[wireId];
-  if (!wire) return null;
-
-  const srcPos = getOutputPortScreenPos(wire.source.moduleKey, wire.source.portIndex, system, truthTable, canvasView);
-  const tgtPos = getInputPortScreenPos(wire.target.moduleKey, wire.target.portIndex, system, truthTable, canvasView);
-  if (!srcPos || !tgtPos) return null;
-
-  let x1 = srcPos.x;
-  let y1 = srcPos.y;
-
-  // Recursively resolve if this wire also has a parent
-  if (wire.parentWireId && wire.branchT !== null) {
-    const grandparent = computeParentWireSegments(wire.parentWireId, system, truthTable, canvasView);
-    if (grandparent) {
-      const bp = pointAlongSegments(grandparent.segments, wire.branchT);
-      x1 = bp.x;
-      y1 = bp.y;
-    }
-  }
-
-  const result = generateOrthogonalPath(x1, y1, tgtPos.x, tgtPos.y, (wire.midXOffset || 0) * canvasView.zoom, canvasView.zoom);
-  return { segments: result.segments, midX: result.midX, midY: result.midY };
 }
 
 /**
  * Get all rendered wires for the active tab.
- * Returns an array of rendered wire objects, sorted so parent wires come before children.
+ * Returns an array of rendered wire objects.
  * 
  * @param {string|null} hoveredWireId - the wire currently hovered (to show cursor dot)
  * @param {{x:number, y:number}|null} mousePos - current mouse position for cursor dot
@@ -276,16 +215,8 @@ export function getAllRenderedWires(hoveredWireId = null, mousePos = null) {
   const truthTable = TRUTHTABLE;
   const canvasView = CANVAS_VIEW;
 
-  // Sort: root wires first, then children
-  const wireList = Object.values(wires);
-  wireList.sort((a, b) => {
-    const aIsRoot = a.parentWireId === null ? 0 : 1;
-    const bIsRoot = b.parentWireId === null ? 0 : 1;
-    return aIsRoot - bIsRoot;
-  });
-
   const rendered = [];
-  for (const wire of wireList) {
+  for (const wire of Object.values(wires)) {
     const isHovered = wire.id === hoveredWireId;
     const rw = computeRenderedWire(wire, system, truthTable, canvasView, isHovered, isHovered ? mousePos : null);
     if (rw) {
