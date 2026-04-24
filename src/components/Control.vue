@@ -1,6 +1,6 @@
 <template>
   <div class="control-panel">
-    <!-- Speed Decrease Button -->
+    <!-- Decrease Button -->
     <button 
       @click="decreaseSpeed" 
       :disabled="currentSpeed <= 0"
@@ -10,14 +10,14 @@
       &lt;
     </button>
 
-    <!-- Play/Pause Toggle Button -->
+    <!-- Play/Pause Toggle Button NOTE: maybe find a better icon-->
     <button 
       @click="togglePlayPause"
       :class="{ active: isRunning }"
       class="play-pause-btn"
       :title="isRunning ? 'Pause Simulation' : 'Start Simulation'"
     >
-      {{ isRunning ? '⏸' : '▶' }}
+      {{ isRunning ? '⏸' : '▶' }} 
     </button>
 
     <!-- Speed Increase Button -->
@@ -30,7 +30,7 @@
       &gt;
     </button>
 
-    <!-- Step Forward Button -->
+    <!-- Step Button -->
     <button 
       @click="stepSimulation" 
       class="step-btn"
@@ -44,7 +44,6 @@
       {{ speedMultipliers[currentSpeed] }}x
     </div>
 
-    <!-- Zoom Controls Separator -->
     <div class="control-separator"></div>
 
     <!-- Zoom Out Button -->
@@ -54,7 +53,7 @@
       class="zoom-control-btn"
       title="Zoom Out"
     >
-      −
+      -
     </button>
 
     <!-- Zoom Display -->

@@ -6,7 +6,8 @@ import Control from './components/Control.vue';
 import Create from './components/Create.vue';
 import ToastNotification from './components/ToastNotification.vue';
 import { createModule, moduleNameExists, refreshCanvas, getActiveEditModuleData, updateCustomModule } from './sim.js';
-import './style.css';
+
+const DEFAULT_MODULE_COLOR = '#455a64';
 
 export default {
   components: { Canvas, Modules, Sidebar, Control, Create, ToastNotification },
@@ -20,7 +21,7 @@ export default {
       toastSequence: 0,
       createModalMode: 'create',
       modalInitialModuleName: '',
-      modalInitialModuleColor: '#455a64',
+      modalInitialModuleColor: DEFAULT_MODULE_COLOR,
       editTargetModuleName: ''
     };
   },
@@ -58,7 +59,7 @@ export default {
     resetCreateModalState() {
       this.createModalMode = 'create';
       this.modalInitialModuleName = '';
-      this.modalInitialModuleColor = '#455a64';
+      this.modalInitialModuleColor = DEFAULT_MODULE_COLOR;
       this.editTargetModuleName = '';
     },
     showCreateModal(payload = {}) {
@@ -154,7 +155,7 @@ export default {
 </script>
 
 <template>
-  <div class="layout" :class="{ dark: darkMode }">
+  <div class="layout">
     <div class="canvas-section">
       <Canvas @moduleSelected="displayModuleDetails" @toggleDarkMode="toggleDarkMode" @notify="showToast" :darkMode="darkMode" />
       <Control @showCreateModal="showCreateModal" />

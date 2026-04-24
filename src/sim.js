@@ -1,5 +1,6 @@
 // Hashmap of all logic gates with their truth tables and SVG graphics
 // SVG generated with help from GPT-5
+// this file is tha backbone of the website. most functions are contained here (expect for wiring)
 export let TRUTHTABLE = {
   "IN": {
     "Logic": {
@@ -328,10 +329,7 @@ export let CANVAS_VIEW = {
   canvasPixelHeight: 0
 };
 
-/**
- * Clamp panX/panY so the visible viewport never scrolls past the world boundary.
- * If the viewport (in world units) is larger than the world, center the view.
- */
+
 export function clampPan() {
   // Use actual measured canvas size if available, otherwise fall back to estimate
   const viewportWidth = CANVAS_VIEW.canvasPixelWidth > 0
@@ -2342,7 +2340,7 @@ export function deleteModuleAndConnections(keyToDelete) {
   refreshCanvas();
 }
 
-// --- Simulation loop control ---
+//  loop control
 let simulationRunning = false;
 let simulationTimeout = null;
 let currentSimulationSpeed = 2;

@@ -1,3 +1,4 @@
+<!-- File for the create module popup window -->
 <template>
   <div v-if="isVisible" class="create-modal-overlay">
     <div class="create-modal">
@@ -66,6 +67,7 @@ export default {
     }
   },
   data() {
+    // Mabye one day add full color picker??
     return {
       moduleName: '',
       selectedColor: '#455a64',
@@ -141,7 +143,7 @@ export default {
 };
 </script>
 
-<!-- Css created with help from Github-Copilot-->
+<!-- CSS created with help from Github-Copilot-->
 <style scoped>
 .create-modal-overlay {
   position: fixed;

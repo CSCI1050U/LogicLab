@@ -1,3 +1,4 @@
+<!--Notification popup that apears at the bottom right of the screen-->
 <template>
   <transition name="toast-fade">
     <div v-if="visible" class="toast-notification" role="status" aria-live="polite">

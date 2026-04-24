@@ -1,4 +1,4 @@
-// some functions created will assistance from claude ai
+// some functions created with assistance from claude ai
 
 import { getActiveWires, getActiveSystem, TRUTHTABLE, CANVAS_VIEW } from './sim.js';
 
@@ -120,22 +120,11 @@ export function pointAlongSegments(segments, t) {
     targetDist -= len;
   }
 
-  // Fallback: return end point
   const last = segments[segments.length - 1];
   return { x: last.x2, y: last.y2 };
 }
 
-/**
- * Compute a single branch dot that follows the mouse cursor along the wire.
- * Returns { x, y, t } or null if too close to midpoint or wire endpoints.
- * 
- * @param {Array} segments - wire segments from generateOrthogonalPath
- * @param {number} mouseX - cursor screen X
- * @param {number} mouseY - cursor screen Y
- * @param {number} midX - midpoint control X position
- * @param {number} midY - midpoint control Y position
- * @param {number} minDistance - min pixel distance from midpoint/endpoints to hide dot
- */
+
 export function computeCursorDot(segments, mouseX, mouseY, midX, midY, minDistance = 20) {
   const total = totalSegmentLength(segments);
   if (total < minDistance * 2) return null;
@@ -166,7 +155,7 @@ export function computeCursorDot(segments, mouseX, mouseY, midX, midY, minDistan
   const dyMid = snapPoint.y - midY;
   if (Math.sqrt(dxMid * dxMid + dyMid * dyMid) < minDistance) return null;
 
-  // Don't show if too close to wire endpoints (within margin t range)
+
   const marginT = minDistance / total;
   if (bestT < marginT || bestT > 1 - marginT) return null;
 
@@ -183,7 +172,7 @@ export function computeRenderedWire(wire, system, truthTable, canvasView, isHove
 
   const result = generateOrthogonalPath(srcPos.x, srcPos.y, tgtPos.x, tgtPos.y, (wire.midXOffset || 0) * canvasView.zoom, canvasView.zoom);
 
-  // Compute cursor-following branch dot (single dot, or null)
+  // Compute cursor-following branch dot
   let cursorDot = null;
   if (isHovered && mousePos) {
     cursorDot = computeCursorDot(result.segments, mousePos.x, mousePos.y, result.midX, result.midY);
@@ -202,13 +191,6 @@ export function computeRenderedWire(wire, system, truthTable, canvasView, isHove
   };
 }
 
-/**
- * Get all rendered wires for the active tab.
- * Returns an array of rendered wire objects.
- * 
- * @param {string|null} hoveredWireId - the wire currently hovered (to show cursor dot)
- * @param {{x:number, y:number}|null} mousePos - current mouse position for cursor dot
- */
 export function getAllRenderedWires(hoveredWireId = null, mousePos = null) {
   const wires = getActiveWires();
   const system = getActiveSystem();

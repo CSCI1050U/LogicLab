@@ -5,9 +5,8 @@
       <span class="tab-text">{{ isCollapsed ? 'Modules ▲' : 'Modules ▼' }}</span>
     </div>
     
-    <!-- Modules Panel -->
     <div class="modules-panel" v-show="!isCollapsed">
-      <!-- Category Tabs -->
+      <!-- "All" "Basic Gates" "Custom Modules" "Advanced Components" -->
       <div class="category-tabs">
         <button 
           v-for="category in availableCategories" 
@@ -20,14 +19,13 @@
       </div>
       
       <div class="modules-content">
-        <!-- Left Arrow -->
         <button 
           class="scroll-arrow scroll-arrow-left"
           :class="{ disabled: !canScrollLeft }"
           @click="scrollLeft"
           :disabled="!canScrollLeft"
         >
-          ‹
+          <
         </button>
         
         <div class="modules-grid" @wheel.prevent="onModulesWheel">
@@ -83,14 +81,13 @@
           </div>
         </div>
         
-        <!-- Right Arrow -->
         <button 
           class="scroll-arrow scroll-arrow-right"
           :class="{ disabled: !canScrollRight }"
           @click="scrollRight"
           :disabled="!canScrollRight"
         >
-          ›
+          >
         </button>
       </div>
     </div>

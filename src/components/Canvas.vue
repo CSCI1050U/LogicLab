@@ -1,3 +1,7 @@
+<!-- This file contains logic for how the logic gates are handled and displayed
+ on the canvas, aswell as some of the wiring and zooming logic, and other some things
+ like gridlines and garbage  -->
+
 <template>
   <div class="canvas-container">
     <!-- Tab Bar -->
@@ -20,6 +24,7 @@
             class="tab-rename-input"
             ref="renameInput"
           />
+          <!-- for tabs needing to be saved -->
           <span v-else class="tab-name">{{ tab.name }}<span v-if="tab.hasUnsavedChanges" class="unsaved-indicator">•</span></span>
           <button
             v-if="tab.isEditTab"
@@ -29,6 +34,7 @@
           >
             💾
           </button>
+          <!-- might want to deplace icons in the future -->
           <button
             v-if="tabs.length > 1"
             @click.stop="closeTab(tab.id)"
@@ -49,6 +55,7 @@
           style="display: none" 
           @change="handleFileSelect"
         />
+        <!-- Static feedback form to the google form -->
         <a href="https://forms.gle/UaHQGf81ckFcqAtH6" target="_blank" rel="noopener noreferrer" class="icon-button feedback-button" title="Feedback Form">
           Feedback Form
         </a>
@@ -70,6 +77,7 @@
           <svg v-if="!darkMode" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
           </svg>
+          <!-- svg created with help from Claude sonnet 4.5 -->
           <svg v-else xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="5"></circle>
             <line x1="12" y1="1" x2="12" y2="3"></line>
@@ -139,6 +147,7 @@
             @mousemove="onWireMouseMove(wire.wireId, $event)"
             @mouseleave="onWireLeave(wire.wireId)"
           />
+          <!-- midpoint of the wire NOTE: still shows up when not being hovered over somtimes -->
           <circle
             v-if="wireState.hoveredWireId === wire.wireId || (wireState.draggingMidpoint && wireState.draggingMidpoint.wireId === wire.wireId)"
             :cx="wire.midX"
@@ -166,7 +175,7 @@
             @mouseleave="onWireLeave(wire.wireId)"
             @pointerdown.stop="onMidpointDrag(wire.wireId, $event)"
           />
-          <!-- Cursor-following branch dot (single grey dot) -->
+          <!-- dot for branching NOTE: also shows up when not being hovered over -->
           <circle
             v-if="wire.cursorDot"
             :cx="wire.cursorDot.x"
@@ -233,7 +242,7 @@
           ></div>
         </div>
 
-        <!-- Wire port modules (rendered as small dots) -->
+        <!-- Wire port  -->
         <div
           v-else-if="TRUTHTABLE[module.Truth]?.isWirePort"
           class="wire-port-module"
@@ -251,7 +260,7 @@
         Delete
       </div>
     </div>
-
+    <!-- When user try to delete a tab -->
     <div
       v-if="showDeleteConfirm"
       class="delete-confirm-overlay"
@@ -305,7 +314,6 @@ import {
   startBranchDrag as wiStartBranchDrag,
   startDetachDrag as wiStartDetachDrag,
   moveWirePreview as wiMoveWirePreview,
-  cancelWireDrag as wiCancelWireDrag,
   handleWireDrop as wiHandleWireDrop,
   handleWireDropOnCanvas as wiHandleWireDropOnCanvas,
   getPreviewWirePath as wiGetPreviewWirePath,
@@ -350,15 +358,6 @@ export default {
     };
   },
   computed: {
-    currentZoom() {
-      return this.zoom;
-    },
-    canvasSize() {
-      return {
-        width: Math.max(window.innerWidth || 1200, 2000),
-        height: Math.max(window.innerHeight || 800, 2000)
-      };
-    },
     gridSize() {
       return 25 * this.zoom;
     },
@@ -368,6 +367,7 @@ export default {
     gridOffsetY() {
       return (this.panY * this.zoom) % this.gridSize;
     },
+    // TODO: when zoomed all the way out, theres a snapping feeling when you hit a wall
     worldBorderRect() {
       const x = (WORLD_BOUNDS.minX + this.panX) * this.zoom;
       const y = (WORLD_BOUNDS.minY + this.panY) * this.zoom;
@@ -376,9 +376,8 @@ export default {
       return { x, y, w, h };
     },
     outsideBorderPath() {
-      // Large outer rect (viewport), then cut out the world rect (even-odd fill)
       const b = this.worldBorderRect;
-      const S = 20000; // large enough to cover any viewport
+      const S = 20000;
       return `M -${S} -${S} H ${S} V ${S} H -${S} Z ` +
              `M ${b.x} ${b.y} V ${b.y + b.h} H ${b.x + b.w} V ${b.y} Z`;
     },
@@ -443,7 +442,6 @@ export default {
       if (el) {
         CANVAS_VIEW.canvasPixelWidth = el.clientWidth;
         CANVAS_VIEW.canvasPixelHeight = el.clientHeight;
-        // Re-clamp with accurate dimensions
         clampPan();
         this.updateCanvasView();
       }
@@ -477,6 +475,7 @@ export default {
       this.pendingDeleteTabName = "";
     },
 
+    // TODO: startRenaming and finishRenaming and cancelRenaming should probably just be combined
     startRenaming(tabId) {
       const tab = this.tabs.find(t => t.id === tabId);
       if (tab && !tab.isEditTab) {
@@ -652,6 +651,7 @@ export default {
         absY > trashRect.top &&
         absY < trashRect.bottom;
 
+      // TODO: looks janky
       this.$refs.trashZone.style.backgroundColor = this.isOverTrash
         ? "#ff6666"
         : "#f8f8f8";
@@ -669,10 +669,11 @@ export default {
       this.wireState.hoveredWireId = null;
     },
 
-    // --- Wire interaction methods (delegated to wireInteraction.js) ---
-
+    // --- Wire interaction methods  ---
+    // some wire methods created with help from Claude sonnet 4.5
+    // TODO: alot of repeat code
     onInputPortDown(moduleKey, portIndex, e) {
-      // If a wire is connected to this input port, detach it for re-routing
+      // If a wire is connected to this input port, detach it
       const started = wiStartDetachDrag(this.wireState, moduleKey, portIndex, e, this.$refs.canvas);
       if (!started) return;
       this._wirePreviewMoveHandler = (evt) => {
@@ -680,7 +681,7 @@ export default {
         this.$forceUpdate();
       };
       this._wirePreviewUpHandler = () => {
-        // Dropped on empty canvas — create a wire port at endpoint
+        // create a wire port at endpoint
         wiHandleWireDropOnCanvas(this.wireState);
         this._cleanupWireListeners();
         this.$forceUpdate();
@@ -697,7 +698,6 @@ export default {
         this.$forceUpdate();
       };
       this._wirePreviewUpHandler = () => {
-        // Dropped on empty canvas — create a wire port at endpoint
         wiHandleWireDropOnCanvas(this.wireState);
         this._cleanupWireListeners();
         this.$forceUpdate();
@@ -713,7 +713,6 @@ export default {
         this.$forceUpdate();
       };
       this._wirePreviewUpHandler = () => {
-        // Dropped on empty canvas — create a wire port at endpoint
         wiHandleWireDropOnCanvas(this.wireState);
         this._cleanupWireListeners();
         this.$forceUpdate();
@@ -783,7 +782,7 @@ export default {
       window.addEventListener("pointerup", this._midpointStopHandler);
     },
 
-    // --- Wire port interaction methods ---
+    // Wire port
 
     getWirePortStyle(module) {
       const screenX = (module.Position.x + this.CANVAS_VIEW.panX) * this.CANVAS_VIEW.zoom;
@@ -874,6 +873,7 @@ export default {
       return this.TRUTHTABLE[module.Truth]?.OUTPUT_PORTS || [];
     },
 
+    // TODO: probably a better way than hardcoding graphics
     getModuleGraphic(module) {
       let svg = this.TRUTHTABLE[module.Truth]?.Graphic || "";
       if (module.Truth === "IN") {
@@ -902,6 +902,8 @@ export default {
           </svg>
         `;
       }
+
+      // This looks really bad
       if (module.Truth === "7SEG") {
         const seg = Array.isArray(module.State) ? module.State : [0,0,0,0,0,0,0];
         const on = "#ff2222";
@@ -974,6 +976,7 @@ export default {
       this.updateCanvasView();
     },
 
+    // TODO: sometimes mouseup doesn't fire if you release outside the window
     stopCanvasPan() {
       if (!this.isPanning) return;
       
@@ -1008,6 +1011,7 @@ export default {
 </script>
 
 <!-- Github Copilot used to help create some css -->
+<!-- Also should probably be its own file-->
 <style scoped>
 .canvas-container {
   width: 100%;

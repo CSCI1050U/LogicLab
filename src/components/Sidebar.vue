@@ -138,11 +138,13 @@ export default {
     }
   },
 
-  mounted() {
-    // No need for complex callback system
-  },
-
   methods: {
+    resetLabelModalState() {
+      this.showLabelModal = false;
+      this.labelText = '';
+      this.selectedLabelSide = 'top';
+    },
+
     closeSidebar() {
       this.selectedModule = null;
       this.selectedKey = null;
@@ -153,7 +155,6 @@ export default {
       this.selectedModule = module ? module : null;
       this.selectedKey = key;
       
-      // Register this module for updates during simulation
       setSelectedModule(key, () => {
         this.updateSelectedModuleInfo();
       });
@@ -255,15 +256,11 @@ export default {
         setModuleLabel(this.selectedKey, this.labelText.trim(), this.selectedLabelSide);
         this.updateSelectedModuleInfo();
       }
-      this.showLabelModal = false;
-      this.labelText = '';
-      this.selectedLabelSide = 'top';
+      this.resetLabelModalState();
     },
 
     cancelLabelModal() {
-      this.showLabelModal = false;
-      this.labelText = '';
-      this.selectedLabelSide = 'top';
+      this.resetLabelModalState();
     },
 
     removeLabel() {
@@ -271,9 +268,7 @@ export default {
         setModuleLabel(this.selectedKey, '');
         this.updateSelectedModuleInfo();
       }
-      this.showLabelModal = false;
-      this.labelText = '';
-      this.selectedLabelSide = 'top';
+      this.resetLabelModalState();
     },
   },
 };
@@ -288,11 +283,6 @@ export default {
   transform: translateY(-50%);
   z-index: 900;
   animation: slideLeft 0.3s ease-out;
-  background: var(--side-bg);
-  backdrop-filter: blur(2px);
-  border: 2px solid var(--side-border);
-  border-radius: 16px;
-  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.12);
   width: 180px;
   max-height: 70vh;
   overflow-y: auto;
