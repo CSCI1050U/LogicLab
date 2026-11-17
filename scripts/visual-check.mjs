@@ -151,6 +151,19 @@ const check = (name, passed, detail) =>
   results.push((passed ? 'PASS  ' : 'FAIL  ') + name + (detail ? '   [' + detail + ']' : ''));
 const report = () => { document.getElementById('results').textContent = results.join('\\n'); };
 const centre = (el) => { const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; };
+
+/**
+ * A point that is actually on a path, in screen coordinates.
+ *
+ * Taking a fraction of the bounding box instead lands in empty space for
+ * anything that is not a straight line -- which is every wire that turns a
+ * corner, and every feedback loop.
+ */
+const pointOnPath = (pathEl, fraction) => {
+  const at = pathEl.getPointAtLength(pathEl.getTotalLength() * fraction);
+  const m = pathEl.getScreenCTM();
+  return { x: at.x * m.a + at.y * m.c + m.e, y: at.x * m.b + at.y * m.d + m.f };
+};
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function run() {
@@ -211,8 +224,7 @@ async function run() {
   const strip = [...d.querySelectorAll('path')].find((x) => x.getAttribute('stroke') === 'transparent');
   if (strip) {
     const group = strip.closest('.wire-group');
-    const box = strip.getBoundingClientRect();
-    const near = { x: box.left + box.width * 0.25, y: box.top + box.height * 0.25 };
+    const near = pointOnPath(group.querySelector('.wire-path'), 0.25);
     strip.dispatchEvent(new w.MouseEvent('mouseenter', { bubbles: true, clientX: near.x, clientY: near.y }));
     strip.dispatchEvent(new w.MouseEvent('mousemove', { bubbles: true, clientX: near.x, clientY: near.y }));
     await wait(300);
@@ -288,8 +300,7 @@ async function run() {
   const shaped = [...d.querySelectorAll('.wire-group')].find((g) => g.querySelector('.corner-reach'));
   if (shaped) {
     const corner = shaped.querySelector('.corner-reach');
-    const cb = corner.getBoundingClientRect();
-    const cp = { x: cb.left + cb.width / 2, y: cb.top + cb.height / 2 };
+    const cp = pointOnPath(corner, 0.5);
     const hadJunctions = junctions();
     const shapeBefore = shaped.querySelector('.wire-path').getAttribute('d');
 
@@ -309,8 +320,7 @@ async function run() {
   // workable; hitting a five pixel dot was not.
   const reach = d.querySelector('.wire-reach');
   if (reach) {
-    const rb = reach.getBoundingClientRect();
-    const at = { x: rb.left + rb.width * 0.35, y: rb.top + rb.height * 0.35 };
+    const at = pointOnPath(reach.closest('.wire-group').querySelector('.wire-path'), 0.35);
     const had = junctions();
 
     // A press with no movement must leave the wire alone, or every stray
@@ -366,8 +376,7 @@ async function run() {
     };
     check('a wire that doubles back leaves its output forwards', leadsForward(backward));
 
-    const sBox = strip2.getBoundingClientRect();
-    const hp = { x: sBox.left + sBox.width / 2, y: sBox.top + sBox.height / 2 };
+    const hp = pointOnPath(backward, 0.3);
     strip2.dispatchEvent(new w.MouseEvent('mouseenter', { bubbles: true, clientX: hp.x, clientY: hp.y }));
     strip2.dispatchEvent(new w.MouseEvent('mousemove', { bubbles: true, clientX: hp.x, clientY: hp.y }));
     await wait(300);
