@@ -72,7 +72,6 @@ export default {
     /** The pointer is on this wire, or its midpoint is being dragged. */
     active: { type: Boolean, default: false },
     /** The pointer is close enough to the midpoint to show its control. */
-    midpointHovered: { type: Boolean, default: false },
     strokeWidth: { type: Number, required: true },
     hitStrokeWidth: { type: Number, required: true },
     controlRadius: { type: Number, required: true },

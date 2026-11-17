@@ -200,30 +200,38 @@ output can drive several inputs.
 
 A wire has two gestures and they do not overlap.
 
-**Dragging a corner moves the wire.** The corners are the bends, marked
-while the pointer is on the wire, and they carry a diagonal pointer. Which
-way a corner actually travels is set by the wire's shape: the corners
-either side of a direct wire's vertical slide it sideways, and the two on a
-channel slide it up and down. Corners whose position is fixed by the ports
-are not offered, since dragging them could do nothing.
+**Dragging a bend moves the wire.** A route is a vertical run, a run
+across, and a second vertical run; when the two verticals are in the same
+place the run between them has no length and the wire is a plain Z. A bend
+follows the pointer in both directions at once, so dragging one sideways
+and down at the same time pulls a jog out of a wire that had none. The
+bends where a wire leaves a port move only their own vertical, because
+their other side is pinned to the port's row.
+
+Each bend carries a diagonal pointer matching the way it turns, so a bend
+at the top right of a turn looks different from one at the top left.
 
 **Dragging anywhere else branches.** Every straight run of a wire,
-horizontal or vertical, starts a new wire from that point, with a crosshair
-pointer to say so. The dot that follows the pointer shows where the branch
-would begin; it is a sign of what will happen, not a target to hit.
+horizontal or vertical, starts a new wire from that point, with a
+crosshair pointer to say so. The dot that follows the pointer shows where
+the branch would begin; it is a sign of what will happen, not a target to
+hit.
 
 Branching leaves a junction behind, which is a thing on the canvas like any
 other: drag it to move it. Holding shift while dragging a junction starts a
 new wire from it instead.
 
-The corners are drawn as one layer above every wire, not beside the wire
-they belong to. The strip that makes a wire easy to grab is wider than the
-wire, so where two wires run close together a neighbour drawn later would
-cover a corner and take the press.
+The bends are drawn above everything else on the canvas. Above the wires,
+because the strip that makes a wire easy to grab is wider than the wire, so
+beside its own wire a bend would be covered by whichever neighbour was
+drawn later. Above the components too, because a wire turns as soon as it
+has left its port and a component's box reaches further than the symbol
+drawn in it, so a bend often sits over the very component it is leaving.
 
-A wire the user has positioned is routed before the rest, and the others
-route around it. Moving a wire to separate it from another only helps if
-the other one then stays out of the way.
+A wire the user has bent is measured from where its shape would naturally
+sit, not from where the router would have put it, and is routed before the
+rest so the others route around it. Both matter for the same reason:
+positioning a wire is worth nothing if something else then moves it.
 
 A press on a wire that does not move does nothing, so clicking one by
 accident will not leave a junction behind.

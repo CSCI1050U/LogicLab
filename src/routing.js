@@ -87,35 +87,55 @@ function clamp(value, low, high) {
 }
 
 /**
- * The bends in a route that can be dragged.
+ * Which diagonal a bend lies along.
  *
- * Only the corners move a wire. The straight runs between them are left
- * alone, so that pressing anywhere along a wire means one thing -- start a
- * branch here -- and pressing a corner means the other. Two gestures
- * sharing a stretch of wire is what made this confusing before.
- *
- * A route has one thing about it that can change, so every corner it
- * offers moves that same thing: the corners either side of a direct wire's
- * vertical slide it sideways, and the two on a channel slide it up and
- * down. Corners whose position is fixed by the ports are not offered,
- * because dragging them could not do anything.
+ * The two arms of a bend meet at a right angle, so the bend has an outside
+ * corner pointing into one of the four diagonal directions. The pointer is
+ * matched to it, which is what makes a bend at the top right of a turn
+ * look different from one at the top left.
  */
-function cornersOf(points, axis) {
+function leanOf(previous, corner, next) {
+  const outX = -(Math.sign(previous.x - corner.x) + Math.sign(next.x - corner.x));
+  const outY = -(Math.sign(previous.y - corner.y) + Math.sign(next.y - corner.y));
+
+  // Up and to the right, or down and to the left, is the other diagonal
+  // from up-left / down-right. Screen y grows downwards.
+  return outX * outY < 0 ? 'nesw' : 'nwse';
+}
+
+/**
+ * The bends in a route that can be dragged, and what each one moves.
+ *
+ * A route is a first vertical at `x1`, a horizontal across at `y`, and a
+ * second vertical at `x2`. When the two verticals sit at the same place
+ * the horizontal between them has no length and the wire is a plain Z.
+ *
+ * Each bend reports which of those three it moves. The bends where the
+ * wire leaves a port can only move their vertical, because their other
+ * side is pinned to the port's row. The bends on the horizontal move both
+ * their vertical and the horizontal itself, so dragging one follows the
+ * pointer in both directions and pulls a jog out of a wire that had none.
+ */
+function cornersOf(points) {
   if (points.length < 4) return [];
 
-  const pick = axis === 'y' ? [2, 3] : [1, 2];
+  const held = points.length === 4
+    // A plain Z: the two bends are the ends of its one vertical. Each
+    // takes a side, so dragging either pulls that side away on its own.
+    ? [{ index: 1, moves: ['x1', 'y'] }, { index: 2, moves: ['x2', 'y'] }]
+    : [
+      { index: 1, moves: ['x1'] },
+      { index: 2, moves: ['x1', 'y'] },
+      { index: 3, moves: ['x2', 'y'] },
+      { index: 4, moves: ['x2'] },
+    ];
 
-  return pick.map((i) => {
-    const previous = points[i - 1];
-    const corner = points[i];
-    const next = points[i + 1];
-
-    // Which diagonal the bend lies along, so the pointer matches its shape.
-    const turn = Math.sign(corner.x - previous.x) * Math.sign(next.y - corner.y)
-      || Math.sign(corner.y - previous.y) * Math.sign(next.x - corner.x);
-
-    return { x: corner.x, y: corner.y, lean: turn >= 0 ? 'nwse' : 'nesw' };
-  });
+  return held.map(({ index, moves }) => ({
+    x: points[index].x,
+    y: points[index].y,
+    moves,
+    lean: leanOf(points[index - 1], points[index], points[index + 1]),
+  }));
 }
 
 /** Out of the source, across, and in to the target. */
@@ -190,15 +210,7 @@ function planAround(start, end, obstacles, taken = []) {
     }
   }
 
-  return {
-    points: best.points,
-    midX: (outX + inX) / 2,
-    midY: best.channelY,
-    // The long run across is what there is to move, so this shape is
-    // adjusted up and down.
-    axis: 'y',
-    corners: cornersOf(best.points, 'y'),
-  };
+  return { x1: outX, y: best.channelY, x2: inX };
 }
 
 /**
@@ -230,21 +242,14 @@ function planForward(start, end, obstacles, preferredMidX, takenChannels = []) {
     }
   }
 
-  // The vertical run between the two ports is what there is to move, so
-  // this shape is adjusted sideways.
-  const direct = {
-    points: best.points,
-    midX: best.midX,
-    midY: (start.y + end.y) / 2,
-    axis: 'x',
-    corners: cornersOf(best.points, 'x'),
-  };
+  const direct = { x1: best.midX, y: (start.y + end.y) / 2, x2: best.midX };
   if (best.score === 0) return direct;
 
   // Something spans the whole gap, so no vertical run between the two ports
   // can clear it. Go over or under instead, and keep whichever is tidier.
   const around = planAround(start, end, obstacles, takenChannels);
-  if (countCollisions(around.points, obstacles) < best.score) return around;
+  const aroundPts = pointsFrom(start, end, around.x1, around.y, around.x2);
+  if (countCollisions(aroundPts, obstacles) < best.score) return around;
 
   return direct;
 }
@@ -268,64 +273,94 @@ function planForward(start, end, obstacles, preferredMidX, takenChannels = []) {
  * component has moved and it now doubles back, and obeying the old number
  * would fling it somewhere arbitrary.
  */
-export function planRoute(start, end, { obstacles = [], midXOffset = 0, channelOffset = 0, takenChannels = [] } = {}) {
-  const hasRoom = end.x - start.x >= PORT_LEAD * 2;
+/**
+ * Build a route's points from where its three runs sit.
+ *
+ * A route is a vertical at `x1`, a horizontal across at `y`, and a second
+ * vertical at `x2`. When the two verticals are in the same place the
+ * horizontal between them has no length, and what is left is a plain Z.
+ */
+function pointsFrom(start, end, x1, y, x2) {
+  if (x1 === x2) return directPoints(start, end, x1);
 
-  // Near enough to level to draw as one run. Recomputed from where the
+  return [
+    { x: start.x, y: start.y },
+    { x: x1, y: start.y },
+    { x: x1, y },
+    { x: x2, y },
+    { x: x2, y: end.y },
+    { x: end.x, y: end.y },
+  ];
+}
+
+/**
+ * Plan a wire's shape.
+ *
+ * Left alone, a wire takes the tidiest route it can: straight across when
+ * its ports are nearly level, out and across and in when there is room
+ * ahead, and around when there is not.
+ *
+ * `bend` is the user moving it. Each of the three runs has an offset, and
+ * a bend they have dragged is kept exactly where they put it, obstacles
+ * and all -- a wire that moved on its own after being positioned would be
+ * worse than one that runs somewhere awkward.
+ */
+export function planRoute(start, end, { obstacles = [], bend = null, takenChannels = [] } = {}) {
+  const hasRoom = end.x - start.x >= PORT_LEAD * 2;
+  const moved = !!(bend && (bend.dx1 || bend.dy || bend.dx2));
+
+  // Near enough to level to draw as one run. Worked out from where the
   // ports actually are, so moving a component far enough out of line turns
   // the corner back again on its own.
-  if (hasRoom && !midXOffset && Math.abs(end.y - start.y) <= STRAIGHT_TOLERANCE) {
+  if (hasRoom && !moved && Math.abs(end.y - start.y) <= STRAIGHT_TOLERANCE) {
     return {
       points: [{ x: start.x, y: start.y }, { x: end.x, y: end.y }],
       midX: (start.x + end.x) / 2,
       midY: (start.y + end.y) / 2,
-      axis: 'x',
       corners: [],
       straight: true,
       placedByHand: false,
     };
   }
 
-  // A wire running forwards that the user has placed stays exactly where
-  // they put it, obstacles and all. Moving it back would be worse than
-  // leaving it somewhere awkward.
-  if (hasRoom && midXOffset) {
-    const halfway = (start.x + end.x) / 2;
-    const midX = clamp(halfway + midXOffset, start.x + PORT_LEAD, end.x - PORT_LEAD);
-    return {
-      points: directPoints(start, end, midX),
-      midX,
-      midY: (start.y + end.y) / 2,
-      axis: 'x',
-      corners: cornersOf(directPoints(start, end, midX), 'x'),
-      placedByHand: true,
-    };
+  const level = (start.y + end.y) / 2;
+
+  // A wire the user has bent is measured from where its shape would
+  // naturally sit, not from where the router would have put it. Measuring
+  // from the router's choice would move a positioned wire whenever
+  // something changed nearby, which is the opposite of positioning it.
+  const base = moved
+    ? (hasRoom
+      ? { x1: (start.x + end.x) / 2, y: level, x2: (start.x + end.x) / 2 }
+      : { x1: start.x + PORT_LEAD, y: level, x2: end.x - PORT_LEAD })
+    : (hasRoom
+      ? planForward(start, end, obstacles, (start.x + end.x) / 2, takenChannels)
+      : planAround(start, end, obstacles, takenChannels));
+
+  let x1 = base.x1;
+  let x2 = base.x2;
+  let y = base.y;
+
+  if (moved) {
+    x1 += bend.dx1 || 0;
+    x2 += bend.dx2 || 0;
+    y += bend.dy || 0;
+
+    // However it is dragged, a wire still leaves its output forwards and
+    // comes into its input from the front.
+    x1 = Math.max(x1, start.x + PORT_LEAD);
+    x2 = Math.min(x2, end.x - PORT_LEAD);
   }
 
-  const auto = hasRoom
-    ? planForward(start, end, obstacles, (start.x + end.x) / 2, takenChannels)
-    : planAround(start, end, obstacles, takenChannels);
+  const points = pointsFrom(start, end, x1, y, x2);
 
-  // A wire going around is placed by moving its channel. This applies to
-  // any wire that ends up that shape, including one with room ahead of it
-  // that had to go over or under something, which is otherwise left with a
-  // control that does nothing.
-  if (auto.axis === 'y' && channelOffset) {
-    const channelY = (start.y + end.y) / 2 + channelOffset;
-    const outX = start.x + PORT_LEAD;
-    const inX = end.x - PORT_LEAD;
-
-    return {
-      points: aroundPoints(start, end, channelY),
-      midX: (outX + inX) / 2,
-      midY: channelY,
-      axis: 'y',
-      corners: cornersOf(aroundPoints(start, end, channelY), 'y'),
-      placedByHand: true,
-    };
-  }
-
-  return { ...auto, placedByHand: false };
+  return {
+    points,
+    midX: (x1 + x2) / 2,
+    midY: y,
+    corners: cornersOf(points),
+    placedByHand: moved,
+  };
 }
 
 /**

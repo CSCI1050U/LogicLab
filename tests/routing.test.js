@@ -113,12 +113,10 @@ describe('wires that are nearly level', () => {
     assert.ok(route.points[1].x > 200, 'still leaves the output forwards');
   });
 
-  test('a wire the user has placed keeps its corner', () => {
-    // They moved it on purpose, so it is not straightened out from under
-    // them.
-    const route = planRoute({ x: 0, y: 0 }, { x: 200, y: 3 }, { midXOffset: 40 });
+  test('a wire the user has bent is not straightened out from under them', () => {
+    const route = planRoute({ x: 0, y: 0 }, { x: 200, y: 3 }, { bend: { dx1: 40, dx2: 40 } });
 
-    assert.equal(route.points.length, 4);
+    assert.ok(route.points.length > 2, 'kept its bend rather than snapping flat');
     assert.equal(route.placedByHand, true);
   });
 });
@@ -165,105 +163,76 @@ describe('routing backwards', () => {
 });
 
 describe('a wire the user has positioned', () => {
-  test('keeps the corner where they put it', () => {
-    const blocker = rect(90, -40, 40, 200);
-    const route = planRoute({ x: 0, y: 0 }, { x: 220, y: 120 }, {
-      obstacles: [blocker],
-      midXOffset: 20,
-    });
+  const start = { x: 0, y: 0 };
+  const end = { x: 220, y: 120 };
+  const blocker = rect(100, -40, 60, 200);
+
+  test('keeps its vertical where they put it', () => {
+    const route = planRoute(start, end, { obstacles: [blocker], bend: { dx1: 20, dx2: 20 } });
 
     assert.equal(route.placedByHand, true);
-    assert.equal(route.midX, 130, 'halfway plus the offset they dragged');
+    assert.equal(route.points[1].x, 130, 'halfway plus what they dragged');
   });
 
   test('is not re-routed around obstacles', () => {
-    // Moving a wire the user placed would be worse than leaving it somewhere
-    // awkward, so the obstacle is ignored on purpose.
-    const blocker = rect(100, -40, 60, 200);
-    const route = planRoute({ x: 0, y: 0 }, { x: 220, y: 120 }, {
-      obstacles: [blocker],
-      midXOffset: 20,
-    });
-
-    assert.equal(route.midX, 130);
+    // Moving a wire the user placed would be worse than leaving it
+    // somewhere awkward, so the obstacle is ignored on purpose.
+    const route = planRoute(start, end, { obstacles: [blocker], bend: { dx1: 20, dx2: 20 } });
+    assert.equal(route.points[1].x, 130);
   });
 });
 
-describe('adjusting a wire by hand', () => {
-  // A feedback wire: the target is behind the source.
-  const start = { x: 200, y: 50 };
-  const end = { x: 40, y: 120 };
-
-  test('a wire that doubles back still leaves the output forwards after a nudge', () => {
-    const route = planRoute(start, end, { midXOffset: 20 });
-
-    assertOrthogonal(route.points);
-    assert.ok(
-      route.points[1].x > start.x,
-      `nudging a feedback wire must not send it back across its own gate (went to x=${route.points[1].x})`
-    );
-  });
-
-  test('each shape says which way it can be adjusted', () => {
-    const forward = planRoute({ x: 0, y: 0 }, { x: 200, y: 80 });
-    assert.equal(forward.axis, 'x', 'a direct wire is adjusted sideways');
-
-    const around = planRoute(start, end);
-    assert.equal(around.axis, 'y', 'a wire that goes around is adjusted up and down');
-  });
-
-  test('a wire that goes around is adjusted along its channel', () => {
-    const plain = planRoute(start, end);
-    const nudged = planRoute(start, end, { channelOffset: 35 });
-
-    assertOrthogonal(nudged.points);
-    assert.equal(
-      nudged.midY,
-      plain.midY + 35,
-      'the long run should move by exactly what the user dragged'
-    );
-    assert.equal(nudged.placedByHand, true);
-  });
-
-  test('an offset for the wrong shape is ignored rather than obeyed', () => {
-    // The wire used to run forwards and was positioned by hand; then a
-    // component moved and now it doubles back. The old sideways offset
-    // means nothing to the new shape.
-    const plain = planRoute(start, end);
-    const stale = planRoute(start, end, { midXOffset: 60 });
-
-    assert.deepEqual(
-      stale.points.map((p) => [p.x, p.y]),
-      plain.points.map((p) => [p.x, p.y]),
-      'a stale offset should leave the automatic route alone'
-    );
-  });
-});
-
-describe('a forward wire forced to go around', () => {
-  // Something spans the whole gap, so the wire has room ahead of it but no
-  // way through: it goes over or under instead.
+describe('dragging a bend', () => {
   const start = { x: 0, y: 0 };
-  const end = { x: 220, y: 120 };
-  const wall = [rect(90, -40, 40, 200)];
+  const end = { x: 200, y: 80 };
 
-  test('it is adjusted along its channel, not sideways', () => {
-    const route = planRoute(start, end, { obstacles: wall });
-    assert.equal(route.axis, 'y', 'this wire ended up going around');
+  test('each bend says which runs it moves', () => {
+    const route = planRoute(start, end);
 
-    const moved = planRoute(start, end, { obstacles: wall, channelOffset: 40 });
-    assert.notDeepEqual(
-      moved.points.map((p) => [p.x, p.y]),
-      route.points.map((p) => [p.x, p.y]),
-      'dragging it must actually move it, not leave a control that does nothing'
-    );
-    assert.equal(moved.midY, (start.y + end.y) / 2 + 40);
+    assert.equal(route.corners.length, 2, 'a plain Z has two bends');
+    assert.deepEqual(route.corners[0].moves, ['x1', 'y']);
+    assert.deepEqual(route.corners[1].moves, ['x2', 'y']);
   });
 
-  test('it still leaves the output forwards after being moved', () => {
-    const moved = planRoute(start, end, { obstacles: wall, channelOffset: 40 });
+  test('moving one sideways and down pulls a jog out of a plain wire', () => {
+    const plain = planRoute(start, end);
+    assert.equal(plain.points.length, 4, 'starts as a Z');
+
+    const pulled = planRoute(start, end, { bend: { dx1: -40, dy: 25 } });
+
+    assertOrthogonal(pulled.points);
+    assert.equal(pulled.points.length, 6, 'the wire grew a jog to follow the bend');
+    const level = (start.y + end.y) / 2;
+    assert.equal(pulled.points[2].y, level + 25, 'it followed downwards');
+    assert.equal(pulled.points[2].x, plain.points[1].x - 40, 'and sideways, at the same time');
+  });
+
+  test('a bend still leaves the output forwards however far it is dragged', () => {
+    const yanked = planRoute(start, end, { bend: { dx1: -5000, dy: 40 } });
+
+    assertOrthogonal(yanked.points);
+    assert.ok(yanked.points[1].x > start.x, 'cannot be pulled back across its own gate');
+  });
+
+  test('a bend on a wire that goes around moves its channel', () => {
+    const from = { x: 200, y: 50 };
+    const to = { x: 40, y: 120 };
+    const plain = planRoute(from, to);
+    const moved = planRoute(from, to, { bend: { dy: 35 } });
+
     assertOrthogonal(moved.points);
-    assert.ok(moved.points[1].x > start.x);
+    assert.equal(moved.midY, plain.midY + 35);
+  });
+
+  test('its bends lean the way the wire turns', () => {
+    const downwards = planRoute({ x: 0, y: 0 }, { x: 200, y: 80 });
+    const upwards = planRoute({ x: 0, y: 80 }, { x: 200, y: 0 });
+
+    assert.notEqual(
+      downwards.corners[0].lean,
+      upwards.corners[0].lean,
+      'a bend turning down and one turning up lie on different diagonals'
+    );
   });
 });
 

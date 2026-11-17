@@ -171,8 +171,7 @@ export function computeRenderedWire(wire, system, truthTable, isHovered = false,
 
   const route = planRoute(start, end, {
     obstacles: inTheWay,
-    midXOffset: wire.midXOffset || 0,
-    channelOffset: wire.channelOffset || 0,
+    bend: wire.bend,
     takenChannels,
   });
 
@@ -193,9 +192,6 @@ export function computeRenderedWire(wire, system, truthTable, isHovered = false,
     midX: route.midX,
     midY: route.midY,
     placedByHand: route.placedByHand,
-    // Which way this wire can be dragged, so the canvas moves it the way
-    // its shape allows rather than always sideways.
-    axis: route.axis,
     // The bends that can be dragged. Everywhere else on the wire branches.
     corners: route.corners,
     points: route.points,
@@ -221,11 +217,9 @@ export function getAllRenderedWires(hoveredWireId = null, pointerPos = null) {
   // settle somewhere, then have a placed wire land on top of it -- and
   // moving a wire to separate it from another only helps if the other one
   // then stays out of the way.
+  const bent = (wire) => !!(wire.bend && (wire.bend.dx1 || wire.bend.dy || wire.bend.dx2));
   const all = Object.values(wires);
-  const placedFirst = [
-    ...all.filter((wire) => wire.channelOffset || wire.midXOffset),
-    ...all.filter((wire) => !(wire.channelOffset || wire.midXOffset)),
-  ];
+  const placedFirst = [...all.filter(bent), ...all.filter((wire) => !bent(wire))];
 
   const takenChannels = [];
   const byId = new Map();
@@ -237,7 +231,7 @@ export function getAllRenderedWires(hoveredWireId = null, pointerPos = null) {
     );
     if (!result) continue;
 
-    if (result.axis === 'y') takenChannels.push(result.midY);
+    if (result.points.length > 4) takenChannels.push(result.midY);
     byId.set(wire.id, result);
   }
 
@@ -282,11 +276,11 @@ export function findNearestT(wireId, screenX, screenY) {
  * target, and a preview that jumped between channels as the pointer moved
  * would be harder to aim with, not easier.
  */
-export function getPreviewPath(startX, startY, endX, endY, midXOffset = 0) {
+export function getPreviewPath(startX, startY, endX, endY, bend = null) {
   const route = planRoute(
     screenToWorld(startX, startY),
     screenToWorld(endX, endY),
-    { midXOffset }
+    { bend }
   );
 
   return pathFromPoints(route.points, CORNER_RADIUS);

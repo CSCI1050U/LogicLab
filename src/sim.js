@@ -574,26 +574,12 @@ export function createWire(sourceKey, sourcePort, targetKey, targetPort) {
   if (!activeTab.nextWireId) activeTab.nextWireId = 1;
   
   const wireId = `w_${activeTab.nextWireId++}`;
-  let midXOffset = 0;
-
-  const sourceModule = getActiveSystem()[sourceKey];
-  if (sourceModule?.Truth === 'WIRE_PORT') {
-    const sourcePos = getPortScreenPos(sourceKey, sourcePort, 'OUTPUT_PORTS');
-    const targetPos = getPortScreenPos(targetKey, targetPort, 'INPUT_PORTS');
-    if (sourcePos && targetPos) {
-      const sourceWorldX = sourcePos.x / CANVAS_VIEW.zoom - CANVAS_VIEW.panX;
-      const targetWorldX = targetPos.x / CANVAS_VIEW.zoom - CANVAS_VIEW.panX;
-      const desiredMidXWorld = sourceWorldX + (targetWorldX >= sourceWorldX ? 30 : -30);
-      midXOffset = desiredMidXWorld - ((sourceWorldX + targetWorldX) / 2);
-    }
-  }
 
   wires[wireId] = {
     id: wireId,
     source: { moduleKey: sourceKey, portIndex: sourcePort },
     target: { moduleKey: targetKey, portIndex: targetPort },
-    midXOffset: midXOffset,
-    channelOffset: 0
+    bend: null
   };
   
   // Sync to module Inputs/Outputs for backward compatibility with simulation
@@ -674,12 +660,19 @@ export function deleteWiresForModule(moduleKey) {
  * it connects has moved, does not inherit a number that meant something
  * else.
  */
-export function updateWireOffset(wireId, axis, offset) {
+/**
+ * Record where the user has bent a wire.
+ *
+ * A route is a vertical, a run across, and a second vertical, and a bend
+ * holds an offset for each. They are kept together so a wire that changes
+ * shape -- because something it connects has moved -- does not end up
+ * half positioned by hand and half not.
+ */
+export function updateWireBend(wireId, bend) {
   const wires = getActiveWires();
   if (!wires[wireId]) return;
 
-  if (axis === 'y') wires[wireId].channelOffset = offset;
-  else wires[wireId].midXOffset = offset;
+  wires[wireId].bend = { dx1: bend.dx1 || 0, dy: bend.dy || 0, dx2: bend.dx2 || 0 };
 }
 
 // Rebuild module Inputs/Outputs arrays from WIRES store
@@ -704,8 +697,7 @@ export function syncWiresToModules() {
       key: wire.target.moduleKey,
       port: wire.target.portIndex,
       fromPort: wire.source.portIndex,
-      midXOffset: wire.midXOffset || 0,
-      channelOffset: wire.channelOffset || 0,
+      bend: wire.bend || null,
       wireId: wireId
     });
     
@@ -740,7 +732,6 @@ export function migrateToWireModel(tabData) {
       const targetKey = typeof conn === 'string' ? conn : conn.key;
       const targetPort = typeof conn === 'string' ? 0 : (conn.port || 0);
       const sourcePort = typeof conn === 'string' ? 0 : (conn.fromPort || 0);
-      const midXOffset = conn.midXOffset || 0;
       
       const sig = `${key}:${sourcePort}->${targetKey}:${targetPort}`;
       if (created.has(sig)) continue;
@@ -751,8 +742,7 @@ export function migrateToWireModel(tabData) {
         id: wireId,
         source: { moduleKey: key, portIndex: sourcePort },
         target: { moduleKey: targetKey, portIndex: targetPort },
-        midXOffset: midXOffset,
-    channelOffset: 0
+        bend: null
       };
     }
   }
@@ -2206,8 +2196,7 @@ function syncWiresToSystem(system, wires) {
       key: wire.target.moduleKey,
       port: wire.target.portIndex,
       fromPort: wire.source.portIndex,
-      midXOffset: wire.midXOffset || 0,
-      channelOffset: wire.channelOffset || 0,
+      bend: wire.bend || null,
       wireId: wireId
     });
 

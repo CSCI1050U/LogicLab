@@ -5,7 +5,7 @@ import {
   deleteWire, 
   getWireById, 
   getWiresToPort,
-  updateWireOffset,
+  updateWireBend,
   getActiveSystem,
   TRUTHTABLE,
   CANVAS_VIEW,
@@ -33,7 +33,7 @@ export function createWireInteractionState() {
     dragEndPoint: { x: 0, y: 0 },
     hoveredWireId: null,
     hoverMousePos: null,      // { x, y } screen coords of mouse over hovered wire
-    draggingMidpoint: null,   // { wireId, startX, hasMoved }
+    draggingCorner: null,     // { wireId, moves, startX, startY, hasMoved }
   };
 }
 
@@ -255,103 +255,90 @@ export function getPreviewWirePath(state) {
   if (reverse) {
     const endPos = getInputPortScreenPos(toKey, toPort, system, truthTable, canvasView);
     if (!endPos) return "";
-    return getPreviewPath(state.dragEndPoint.x, state.dragEndPoint.y, endPos.x, endPos.y, 0);
+    return getPreviewPath(state.dragEndPoint.x, state.dragEndPoint.y, endPos.x, endPos.y);
   }
 
   const startPos = getOutputPortScreenPos(fromKey, fromPort, system, truthTable, canvasView);
   
   if (!startPos) return "";
   
-  const sourceModule = getActiveSystem()[fromKey];
-  const midXOffset = (() => {
-    if (sourceModule?.Truth !== 'WIRE_PORT') return 0;
-    const startWorldX = screenToWorld(startPos.x, startPos.y).x;
-    const endWorldX = screenToWorld(state.dragEndPoint.x, state.dragEndPoint.y).x;
-    const desiredMidXWorld = startWorldX + (endWorldX >= startWorldX ? 30 : -30);
-    const worldOffset = desiredMidXWorld - ((startWorldX + endWorldX) / 2);
-    return worldOffset * canvasView.zoom;
-  })();
-
-  return getPreviewPath(startPos.x, startPos.y, state.dragEndPoint.x, state.dragEndPoint.y, midXOffset);
+  return getPreviewPath(startPos.x, startPos.y, state.dragEndPoint.x, state.dragEndPoint.y);
 }
 
 
-export function startMidpointDrag(state, wireId, event) {
+/**
+ * Take hold of one of a wire's bends.
+ *
+ * Which bend was grabbed decides what moves: the ones where the wire
+ * leaves a port can only move their own vertical, because their other side
+ * is pinned to the port's row, and the ones on the run across move that
+ * run as well. The bend records where it started so the drag measures from
+ * there, rather than from wherever the automatic route had put it.
+ */
+export function startCornerDrag(state, wireId, cornerIndex, event) {
   const wire = getWireById(wireId);
-  const rendered = wire
-    ? computeRenderedWire(wire, getActiveSystem(), TRUTHTABLE, false)
-    : null;
+  if (!wire) return;
 
-  const axis = rendered?.axis === 'y' ? 'y' : 'x';
+  const rendered = computeRenderedWire(wire, getActiveSystem(), TRUTHTABLE, false);
+  const corner = rendered?.corners?.[cornerIndex];
+  if (!corner) return;
 
-  // A wire with no offset of its own is being routed automatically, and the
-  // part being taken hold of may sit well away from halfway. Recording
-  // where it actually is means the first pixel of the drag moves it from
-  // there, instead of snapping it back to the middle.
-  const placed = axis === 'y' ? wire?.channelOffset : wire?.midXOffset;
+  // The bend is kept where it is being shown. Without this the first pixel
+  // of the drag would jump it to wherever a wire with no bend would sit.
+  const start = getOutputPortWorldPos(wire.source.moduleKey, wire.source.portIndex, getActiveSystem(), TRUTHTABLE);
+  const end = getInputPortWorldPos(wire.target.moduleKey, wire.target.portIndex, getActiveSystem(), TRUTHTABLE);
 
-  if (wire && rendered && !placed) {
-    const start = getOutputPortWorldPos(wire.source.moduleKey, wire.source.portIndex, getActiveSystem(), TRUTHTABLE);
-    const end = getInputPortWorldPos(wire.target.moduleKey, wire.target.portIndex, getActiveSystem(), TRUTHTABLE);
+  if (!wire.bend && start && end) {
+    const halfway = (start.x + end.x) / 2;
+    const level = (start.y + end.y) / 2;
 
-    if (start && end) {
-      // midX and midY are where the route says its movable part sits. For a
-      // wire drawn as one straight run that is simply halfway, so taking
-      // hold of it does not jump the corner to the far end -- which reading
-      // the second point would do, since a straight run's second point is
-      // the target.
-      const offset = axis === 'y'
-        ? rendered.midY - (start.y + end.y) / 2
-        : rendered.midX - (start.x + end.x) / 2;
-
-      if (offset) {
-        if (axis === 'y') wire.channelOffset = offset;
-        else wire.midXOffset = offset;
-        updateWireOffset(wireId, axis, offset);
-      }
-    }
+    wire.bend = {
+      dx1: rendered.points[1].x - halfway,
+      dy: rendered.midY - level,
+      dx2: rendered.points[rendered.points.length - 2].x - halfway,
+    };
+    updateWireBend(wireId, wire.bend);
   }
 
-  state.draggingMidpoint = {
+  state.draggingCorner = {
     wireId,
-    axis,
+    moves: corner.moves,
     startX: event.clientX,
     startY: event.clientY,
-    hasMoved: false
+    hasMoved: false,
   };
 }
 
-export function moveMidpoint(state, event) {
-  if (!state.draggingMidpoint) return;
+export function moveCorner(state, event) {
+  if (!state.draggingCorner) return;
 
-  const { axis } = state.draggingMidpoint;
+  const { moves } = state.draggingCorner;
+  const dx = event.clientX - state.draggingCorner.startX;
+  const dy = event.clientY - state.draggingCorner.startY;
 
-  // A wire is dragged along whichever axis its shape allows: sideways when
-  // it runs forwards, up and down when it has to go around.
-  const delta = axis === 'y'
-    ? event.clientY - state.draggingMidpoint.startY
-    : event.clientX - state.draggingMidpoint.startX;
+  if (!state.draggingCorner.hasMoved && Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+  state.draggingCorner.hasMoved = true;
 
-  if (!state.draggingMidpoint.hasMoved && Math.abs(delta) < 1) return;
-  state.draggingMidpoint.hasMoved = true;
-
-  const wire = getWireById(state.draggingMidpoint.wireId);
+  const wire = getWireById(state.draggingCorner.wireId);
   if (wire) {
-    const worldDelta = delta / CANVAS_VIEW.zoom;
+    const bend = { ...(wire.bend || { dx1: 0, dy: 0, dx2: 0 }) };
 
-    if (axis === 'y') wire.channelOffset = (wire.channelOffset || 0) + worldDelta;
-    else wire.midXOffset = (wire.midXOffset || 0) + worldDelta;
+    // A bend follows the pointer in whichever directions it can go.
+    if (moves.includes('x1')) bend.dx1 = (bend.dx1 || 0) + dx / CANVAS_VIEW.zoom;
+    if (moves.includes('x2')) bend.dx2 = (bend.dx2 || 0) + dx / CANVAS_VIEW.zoom;
+    if (moves.includes('y')) bend.dy = (bend.dy || 0) + dy / CANVAS_VIEW.zoom;
 
-    updateWireOffset(state.draggingMidpoint.wireId, axis, axis === 'y' ? wire.channelOffset : wire.midXOffset);
+    wire.bend = bend;
+    updateWireBend(state.draggingCorner.wireId, bend);
   }
 
-  state.draggingMidpoint.startX = event.clientX;
-  state.draggingMidpoint.startY = event.clientY;
+  state.draggingCorner.startX = event.clientX;
+  state.draggingCorner.startY = event.clientY;
 }
 
-export function stopMidpointDrag(state) {
-  if (!state.draggingMidpoint) return;
-  state.draggingMidpoint = null;
+export function stopCornerDrag(state) {
+  if (!state.draggingCorner) return;
+  state.draggingCorner = null;
   markEditTabAsModified();
 }
 

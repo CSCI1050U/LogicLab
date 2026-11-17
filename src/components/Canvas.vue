@@ -135,7 +135,6 @@
           :key="'wire-' + wire.wireId"
           :wire="wire"
           :active="isWireActive(wire)"
-          :midpoint-hovered="isMidpointHovered(wire)"
           :stroke-width="wireStrokeWidth"
           :hit-stroke-width="wireHitStrokeWidth"
           :control-radius="midpointControlRadius"
@@ -160,26 +159,6 @@
             :stroke-dasharray="`${5 / zoom},${5 / zoom}`"
           />
 
-          <!--
-            Every wire's handle, above every wire. Beside its own wire it
-            would be covered by whichever neighbour happened to be drawn
-            later, since the strip that makes a wire easy to grab is wider
-            than the wire itself.
-          -->
-          <WireHandle
-            v-for="wire in renderedWires"
-            :key="'corners-' + wire.wireId"
-            :wire="wire"
-            :active="isWireActive(wire)"
-            :reach-radius="cornerReachRadius"
-            :mark-radius="midpointControlRadius"
-            :mark-stroke-width="midpointControlStrokeWidth"
-            @hover="onWireHover"
-            @move="onWireMouseMove"
-            @leave="onWireLeave"
-            @grab="onMidpointDrag"
-          />
-
           <CircuitNode
             v-for="(module, key) in SYSTEM"
             :key="key"
@@ -194,6 +173,33 @@
           @output-drop="onOutputDrop"
             @wire-port-down="onWirePortDown"
             @wire-port-up="onWirePortUp"
+          />
+
+          <!--
+            Every wire's bends, above everything else on the canvas.
+
+            Above the wires, because the strip that makes a wire easy to
+            grab is wider than the wire, so beside its own wire a bend
+            would be covered by whichever neighbour was drawn later.
+
+            Above the components too, because a wire turns as soon as it
+            has left its port and a component's box reaches further than
+            the symbol drawn in it, so a bend often sits over the very
+            component it is leaving. A bend is a small target and a
+            component is a large one, so the bend goes on top.
+          -->
+          <WireHandle
+            v-for="wire in renderedWires"
+            :key="'corners-' + wire.wireId"
+            :wire="wire"
+            :active="isWireActive(wire)"
+            :reach-radius="cornerReachRadius"
+            :mark-radius="midpointControlRadius"
+            :mark-stroke-width="midpointControlStrokeWidth"
+            @hover="onWireHover"
+            @move="onWireMouseMove"
+            @leave="onWireLeave"
+            @grab="onCornerDrag"
           />
         </g>
       </svg>
@@ -260,9 +266,9 @@ import {
   handleWireDrop as wiHandleWireDrop,
   handleWireDropOnCanvas as wiHandleWireDropOnCanvas,
   getPreviewWirePath as wiGetPreviewWirePath,
-  startMidpointDrag as wiStartMidpointDrag,
-  moveMidpoint as wiMoveMidpoint,
-  stopMidpointDrag as wiStopMidpointDrag,
+  startCornerDrag as wiStartCornerDrag,
+  moveCorner as wiMoveCorner,
+  stopCornerDrag as wiStopCornerDrag,
   setHoveredWire,
   updateHoverMousePos,
   clearHoveredWire
@@ -758,40 +764,31 @@ export default {
     },
 
     onWireLeave(wireId) {
-      if (this.wireState.draggingMidpoint) return;
+      if (this.wireState.draggingCorner) return;
       clearHoveredWire(this.wireState);
     },
 
     /** The pointer is on this wire, or its midpoint is being dragged. */
     isWireActive(wire) {
       return this.wireState.hoveredWireId === wire.wireId
-        || this.wireState.draggingMidpoint?.wireId === wire.wireId;
+        || this.wireState.draggingCorner?.wireId === wire.wireId;
     },
 
-    isMidpointHovered(wire) {
-      if (this.wireState.draggingMidpoint?.wireId === wire.wireId) return true;
-      if (this.wireState.hoveredWireId !== wire.wireId || !this.wireState.hoverMousePos) return false;
 
-      const dx = this.wireState.hoverMousePos.x - wire.midX;
-      const dy = this.wireState.hoverMousePos.y - wire.midY;
-      const hoverRadius = 14;
-      return (dx * dx + dy * dy) <= (hoverRadius * hoverRadius);
-    },
+    onCornerDrag(wireId, cornerIndex, e) {
+      wiStartCornerDrag(this.wireState, wireId, cornerIndex, e);
 
-    onMidpointDrag(wireId, e) {
-      wiStartMidpointDrag(this.wireState, wireId, e);
-      this._midpointMoveHandler = (evt) => {
-        wiMoveMidpoint(this.wireState, evt, this.$refs.canvas);
-        };
-      this._midpointStopHandler = () => {
-        wiStopMidpointDrag(this.wireState);
-        window.removeEventListener("pointermove", this._midpointMoveHandler);
-        window.removeEventListener("pointerup", this._midpointStopHandler);
-        this._midpointMoveHandler = null;
-        this._midpointStopHandler = null;
-        };
-      window.addEventListener("pointermove", this._midpointMoveHandler);
-      window.addEventListener("pointerup", this._midpointStopHandler);
+      this._cornerMoveHandler = (evt) => wiMoveCorner(this.wireState, evt);
+      this._cornerStopHandler = () => {
+        wiStopCornerDrag(this.wireState);
+        window.removeEventListener("pointermove", this._cornerMoveHandler);
+        window.removeEventListener("pointerup", this._cornerStopHandler);
+        this._cornerMoveHandler = null;
+        this._cornerStopHandler = null;
+      };
+
+      window.addEventListener("pointermove", this._cornerMoveHandler);
+      window.addEventListener("pointerup", this._cornerStopHandler);
     },
 
     // Wire port
@@ -844,7 +841,7 @@ export default {
     },
 
     startCanvasPan(e) {
-      if (this.activeKey || this.wireState.draggingWire || this.wireState.draggingMidpoint) {
+      if (this.activeKey || this.wireState.draggingWire || this.wireState.draggingCorner) {
         return;
       }
       

@@ -425,7 +425,12 @@ async function run() {
     strip2.dispatchEvent(new w.MouseEvent('mousemove', { bubbles: true, clientX: hp.x, clientY: hp.y }));
     await wait(300);
 
-    const handle = d.querySelector('.wire-corners[data-wire="' + group.dataset.wire + '"] .corner-reach');
+    // A bend that can move up and down. The ones where the wire leaves a
+    // port only move sideways, so dragging one of those vertically would
+    // correctly do nothing.
+    const vertical = [...d.querySelectorAll('.wire-corners[data-wire="' + group.dataset.wire + '"] .corner')]
+      .find((c) => (c.dataset.moves || '').includes('y'));
+    const handle = vertical && vertical.querySelector('.corner-reach');
     if (handle) {
       const was = backward.getAttribute('d');
       const hc = centre(handle);

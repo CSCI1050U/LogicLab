@@ -16,10 +16,11 @@
       :key="index"
       class="corner"
       :class="corner.lean === 'nesw' ? 'leans-up' : 'leans-down'"
+      :data-moves="corner.moves.join('+')"
       @mouseenter="$emit('hover', wire.wireId, $event)"
       @mousemove="$emit('move', wire.wireId, $event)"
       @mouseleave="$emit('leave', wire.wireId)"
-      @pointerdown.stop="$emit('grab', wire.wireId, $event)"
+      @pointerdown.stop="$emit('grab', wire.wireId, index, $event)"
     >
       <circle class="corner-reach" :cx="corner.x" :cy="corner.y" :r="reachRadius" />
       <circle
