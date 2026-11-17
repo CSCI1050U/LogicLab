@@ -1,6 +1,21 @@
-# LogicLab
+# CircuitSim
 
-For my honours thesis, I have made an educational website that simulates the behaviour of logic gates and digital logic systems. The tool allows for the simulation of complex digital logic systems, using a ground up approach where the fundamental logic gates can be connected and saved as a singular structure. This modular approach  allows users to use those structures as a building block for more sophisticated structures. The purpose of this website is to improve on the design and function of existing simulation tools, such as Logisim, particularly for the benefit of students learning digital logic and computer architecture. The design of the website was engineered to be as intuitive and user friendly as possible, redirecting  focus to learning about logic systems and architecture, rather than tool use. 
+A digital logic simulator for teaching, used in CSCI 1050U.
+
+Students build circuits from logic gates on a canvas, watch signals travel
+through them, and save a finished circuit as a single component to use inside
+a larger one. Working from gates upwards is the point: a latch is something
+you build and then reuse, not a black box handed to you.
+
+## Origin and Credit
+
+This tool began as **LogicLab**, the honours thesis project of
+[Alan Ward](https://github.com/Alan-Ward/Honours-Thesis-Alan), who designed
+and wrote the original simulator, canvas, and module system. That repository
+remains the thesis as submitted and is left untouched.
+
+This repository is a separate course version. It carries Alan's full commit
+history, and continues from it with the changes needed for classroom use.
 
 ## Features
 
