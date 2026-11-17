@@ -237,3 +237,25 @@ for exactly this reason.
 	 - In edit tabs, use save controls to persist changes back to the module
 6. Use tab controls for multi-circuit workflows.
 7. Use import/export buttons in the canvas top bar for JSON data portability.
+## Checking the Canvas
+
+The engine has tests. The canvas does not, and some of what can go wrong
+there is invisible to anything but a picture: a component that stops
+redrawing still has all its markup, just with stale numbers in it, so the
+page stays valid and the tests stay green while the circuit on screen comes
+apart.
+
+```bash
+npm run build
+npm run visual                       # the demo circuit
+npm run visual -- --circuit latch    # a feedback loop, for wire routing
+npm run visual -- --zoom 4           # zoom in first, then shoot
+npm run visual -- --dark             # dark mode
+```
+
+It builds a circuit with the real engine, drops it into the real app, drives
+the real controls, and writes a PNG. Look at it. Zoom is worth checking
+after any change to how components are drawn, because at 100% a stale
+transform looks exactly like a fresh one.
+
+Needs a `chromium` on the path.
