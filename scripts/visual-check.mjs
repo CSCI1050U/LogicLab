@@ -239,7 +239,10 @@ async function run() {
       if (dot) break;
     }
 
-    check('hovering a wire shows which run moves', !!group.querySelector('.corner-hint, .corner-reach'));
+    // The handle lives in its own layer above every wire, so it is found
+    // by the wire's id rather than inside the wire's own group.
+    const handleLayer = d.querySelector('.wire-handle[data-wire="' + group.dataset.wire + '"]');
+    check('hovering a wire shows which run moves', !!handleLayer?.querySelector('.corner-reach'));
     check('hovering a wire shows a branch dot', !!dot);
     if (dot) {
       const junctionsBefore = junctions();
@@ -305,10 +308,42 @@ async function run() {
   }
 
   // --- the corner moves, the rest branches ---
-  const shaped = [...d.querySelectorAll('.wire-group')].find((g) => g.querySelector('.corner-reach'));
+  const handled = [...d.querySelectorAll('.wire-handle')].find((h) => h.querySelector('.corner-reach'));
+  const shaped = handled && d.querySelector('.wire-group[data-wire="' + handled.dataset.wire + '"]');
   if (shaped) {
-    const corner = shaped.querySelector('.corner-reach');
+    const corner = handled.querySelector('.corner-reach');
     const cp = pointOnPath(corner, 0.5);
+
+    // What is actually under the pointer, rather than what we meant to aim
+    // at. Dispatching an event straight at an element skips hit testing,
+    // so anything lying on top with no handler of its own is invisible to
+    // every other check here -- which is exactly how one got in. Asked
+    // before the drag, while the corner is still where it was measured.
+    const topmost = d.elementFromPoint(cp.x, cp.y);
+    check(
+      'the corner is what the pointer actually lands on',
+      topmost && topmost.classList.contains('corner-reach'),
+      topmost ? (topmost.getAttribute('class') || topmost.tagName) : 'nothing'
+    );
+
+    // And the pointer it shows is the only warning of which gesture a
+    // press will start, so read it from whatever is really on top.
+    const cornerCursor = topmost ? w.getComputedStyle(topmost).cursor : 'none';
+    check('the corner shows a resize pointer', /resize/.test(cornerCursor), cornerCursor);
+
+    // Somewhere on the wire that is not the corner and not a port, which
+    // is where branching lives.
+    let branchCursor = 'none';
+    for (const fraction of [0.15, 0.85, 0.25, 0.75, 0.1, 0.9]) {
+      const spot = pointOnPath(shaped.querySelector('.wire-path'), fraction);
+      const at = d.elementFromPoint(spot.x, spot.y);
+      if (at && (at.classList.contains('wire-reach') || at.classList.contains('branch-reach'))) {
+        branchCursor = w.getComputedStyle(at).cursor;
+        break;
+      }
+    }
+    check('the rest of the wire shows the branching pointer', branchCursor === 'crosshair', branchCursor);
+
     const hadJunctions = junctions();
     const shapeBefore = shaped.querySelector('.wire-path').getAttribute('d');
 
@@ -316,13 +351,6 @@ async function run() {
     w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: cp.x + 30, clientY: cp.y + 30 }));
     w.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: cp.x + 30, clientY: cp.y + 30 }));
     await wait(300);
-
-    // What the pointer looks like is the only warning of which gesture a
-    // press will start, so it is worth checking rather than assuming.
-    const cornerCursor = w.getComputedStyle(corner).cursor;
-    const branchCursor = w.getComputedStyle(shaped.querySelector('.wire-reach')).cursor;
-    check('the corner shows a resize pointer', /resize/.test(cornerCursor), cornerCursor);
-    check('the rest of the wire shows a different one', branchCursor !== cornerCursor, branchCursor);
 
     check('dragging the corner reshapes the wire', shapeBefore !== shaped.querySelector('.wire-path').getAttribute('d'));
     check('dragging the corner does not branch it', junctions() === hadJunctions, hadJunctions + ' -> ' + junctions());
@@ -396,7 +424,7 @@ async function run() {
     strip2.dispatchEvent(new w.MouseEvent('mousemove', { bubbles: true, clientX: hp.x, clientY: hp.y }));
     await wait(300);
 
-    const handle = group.querySelector('.corner-reach');
+    const handle = d.querySelector('.wire-handle[data-wire="' + group.dataset.wire + '"] .corner-reach');
     if (handle) {
       const was = backward.getAttribute('d');
       const hc = centre(handle);

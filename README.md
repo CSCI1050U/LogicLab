@@ -205,9 +205,14 @@ pointer is over the wire so it is clear which part will move. The pointer
 changes over it too, and says which way: sideways on a direct wire, up and
 down on one that goes around.
 
-The run's ends are left for branching, so both gestures have somewhere to
-live. On a wire that goes around, the run is most of the wire's length,
-and claiming all of it would leave almost nowhere to branch from.
+On a long run the ends are left for branching, so both gestures have
+somewhere to live; a short run is left whole, since there is little to give
+and no room beside it to branch from anyway.
+
+The handles are drawn as one layer above every wire, not beside the wire
+they belong to. The strip that makes a wire easy to grab is wider than the
+wire, so where two wires run close together a neighbour drawn later would
+cover the handle and take the press.
 
 Dragging anywhere else along a wire branches it. The dot that follows the
 pointer shows where the branch would start, but it is a sign of what will

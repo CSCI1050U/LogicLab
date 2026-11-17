@@ -97,9 +97,13 @@ function clamp(value, low, high) {
  */
 function trimmed(from, to) {
   const length = Math.hypot(to.x - from.x, to.y - from.y);
-  if (length === 0) return { x1: from.x, y1: from.y, x2: to.x, y2: to.y };
+  const margin = OBSTACLE_MARGIN * 2;
 
-  const margin = Math.min(OBSTACLE_MARGIN * 2, length * 0.25);
+  // Only worth splitting a run that has enough length for both gestures.
+  // A short run is left whole: trimming a ten unit drop would leave a few
+  // units to aim at, and there is no room beside it to branch from anyway.
+  if (length < margin * 3) return { x1: from.x, y1: from.y, x2: to.x, y2: to.y };
+
   const ux = (to.x - from.x) / length;
   const uy = (to.y - from.y) / length;
 

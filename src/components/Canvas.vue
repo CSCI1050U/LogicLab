@@ -131,7 +131,7 @@
             pointer-events="none"
           />
         <CircuitWire
-          v-for="wire in getRenderedWires()"
+          v-for="wire in renderedWires"
           :key="'wire-' + wire.wireId"
           :wire="wire"
           :active="isWireActive(wire)"
@@ -158,6 +158,28 @@
             stroke-linejoin="round"
             opacity="0.7"
             :stroke-dasharray="`${5 / zoom},${5 / zoom}`"
+          />
+
+          <!--
+            Every wire's handle, above every wire. Beside its own wire it
+            would be covered by whichever neighbour happened to be drawn
+            later, since the strip that makes a wire easy to grab is wider
+            than the wire itself.
+          -->
+          <WireHandle
+            v-for="wire in renderedWires"
+            v-show="wire.handle"
+            :key="'handle-' + wire.wireId"
+            :wire="wire"
+            :active="isWireActive(wire)"
+            :midpoint-hovered="isMidpointHovered(wire)"
+            :control-radius="midpointControlRadius"
+            :control-stroke-width="midpointControlStrokeWidth"
+            :reach-width="cornerReachWidth"
+            @hover="onWireHover"
+            @move="onWireMouseMove"
+            @leave="onWireLeave"
+            @grab="onMidpointDrag"
           />
 
           <CircuitNode
@@ -254,10 +276,11 @@ const BRANCH_DRAG_THRESHOLD = 3;
 
 import CircuitNode from "./CircuitNode.vue";
 import CircuitWire from "./CircuitWire.vue";
+import WireHandle from "./WireHandle.vue";
 
 export default {
   name: "CanvasArea",
-  components: { CircuitNode, CircuitWire },
+  components: { CircuitNode, CircuitWire, WireHandle },
   props: {
     darkMode: {
       type: Boolean,
@@ -361,6 +384,19 @@ export default {
     },
     midpointHitRadius() {
       return 14 / (this.zoom || 1);
+    },
+    cornerReachWidth() {
+      return 20 / (this.zoom || 1);
+    },
+
+    /**
+     * The wires, worked out once per redraw.
+     *
+     * Both the wires and their handles read this, so the two passes are
+     * always looking at the same routes.
+     */
+    renderedWires() {
+      return this.getRenderedWires();
     },
     branchDotRadius() {
       return 5 / (this.zoom || 1);

@@ -1,12 +1,14 @@
 <!-- One wire: the line itself, an invisible strip to make it easy to grab,
-     and the two controls that appear while the pointer is on it.
+     and the dot that shows where a branch would start.
 
-     The midpoint control drags the wire's corner sideways. The branch dot
-     follows the pointer along the wire, and dragging from it starts a new
-     wire from that point. -->
+     The handle for repositioning the wire is not here. Wires lie across one
+     another, and the strip that makes a wire easy to grab is wider than the
+     wire, so a neighbour drawn later would sit on top of this wire's handle
+     and take the press. The handles are drawn as one layer above every
+     wire instead -- see WireHandle. -->
 
 <template>
-  <g class="wire-group">
+  <g class="wire-group" :data-wire="wire.wireId">
     <path
       :d="wire.path"
       :class="['wire-path', { 'wire-path-active': wire.active, 'wire-path-unknown': wire.unknown }]"
@@ -31,47 +33,6 @@
       @mousemove="$emit('move', wire.wireId, $event)"
       @mouseleave="$emit('leave', wire.wireId)"
       @pointerdown.stop="$emit('branch-down', wire.wireId, null, $event)"
-    />
-
-    <!--
-      The run that moves, offered whole rather than as a dot at its middle.
-      Drawn after the branch targets so it takes the press: anywhere along
-      the corner reshapes the wire, anywhere else on it starts a branch.
-    -->
-    <path
-      v-if="wire.handle"
-      class="corner-reach"
-      :class="wire.axis === 'y' ? 'moves-vertically' : 'moves-horizontally'"
-      :d="handlePath"
-      stroke="transparent"
-      :stroke-width="hitRadius * 1.4"
-      fill="none"
-      :style="{ 'pointer-events': 'stroke' }"
-      @mouseenter="$emit('hover', wire.wireId, $event)"
-      @mousemove="$emit('move', wire.wireId, $event)"
-      @mouseleave="$emit('leave', wire.wireId)"
-      @pointerdown.stop="$emit('midpoint-down', wire.wireId, $event)"
-    />
-
-    <!-- Shows which run is the one that moves, once the wire is hovered. -->
-    <path
-      v-if="active && wire.handle"
-      class="corner-hint"
-      :d="handlePath"
-      :stroke-width="controlRadius * 1.5"
-      fill="none"
-      stroke-linecap="round"
-      pointer-events="none"
-    />
-
-    <circle
-      v-if="midpointHovered"
-      :cx="wire.midX"
-      :cy="wire.midY"
-      :r="controlRadius"
-      :stroke-width="controlStrokeWidth"
-      class="midpoint-control"
-      pointer-events="none"
     />
 
     <!-- A target around the dot, the way ports have one. -->
@@ -139,6 +100,7 @@ export default {
 
 /* Wire colour is logic state. */
 .wire-path {
+  pointer-events: none;
   stroke: var(--wire-off);
 }
 
@@ -163,14 +125,26 @@ export default {
   stroke: var(--wire-branch-stroke);
 }
 
-.wire-group path {
-  pointer-events: stroke;
+/*
+ * Everything a wire draws is either something to aim at or something to
+ * look at, and the two must not be confused. The targets are the only
+ * shapes that take the pointer; the rest are marked out of the way here
+ * rather than with a pointer-events attribute, because a rule like
+ * `.wire-group path` would override an attribute and quietly put a shape
+ * with no handler on top of one that has.
+ *
+ * That is worth stating plainly: a decoration that takes the pointer does
+ * not look broken. It shows its own cursor and swallows the press, so the
+ * gesture underneath simply never happens.
+ */
+.midpoint-control,
+.corner-hint,
+.branch-dot {
+  pointer-events: none;
 }
 
 .midpoint-control {
-  cursor: pointer;
   transition: all 0.15s ease;
-  pointer-events: auto;
 }
 
 .corner-reach {
@@ -207,20 +181,8 @@ export default {
   cursor: crosshair;
 }
 
-.midpoint-control:hover {
-  cursor: pointer;
-}
-
 .branch-dot {
-  cursor: crosshair;
   transition: all 0.1s ease;
-  pointer-events: auto;
-  opacity: 0.7;
-}
-
-.branch-dot:hover {
-  r: 7;
-  opacity: 1;
-  cursor: crosshair;
+  opacity: 0.85;
 }
 </style>
