@@ -155,6 +155,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function run() {
   const d = frame.contentDocument, w = frame.contentWindow;
+
+  // If the app itself throws, say so. A check that fails because the page
+  // fell over should not read like a feature that stopped working.
+  w.addEventListener('error', (e) => {
+    const where = (e.error && e.error.stack || '').split('\\n').slice(1, 3).join(' <- ').trim();
+    results.push('FAIL  the app threw   [' + e.message + (where ? '   ' + where : '') + ']');
+  });
   const nodes = () => [...d.querySelectorAll('.circuit-node')];
   const wires = () => d.querySelectorAll('.wire-path').length;
   const junctions = () => d.querySelectorAll('.wire-port').length;
@@ -247,6 +254,49 @@ async function run() {
     free.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: fp.x, clientY: fp.y }));
     await wait(300);
     check('dropping it on another port reconnects it', wires() === held, held + ' -> ' + wires());
+  }
+
+  // --- branching without aiming at the dot ---
+  //
+  // The dot is an affordance, not a target. Dragging anywhere along a wire
+  // starts a new one from that point, which is what makes branching
+  // workable; hitting a five pixel dot was not.
+  const reach = d.querySelector('.wire-reach');
+  if (reach) {
+    const rb = reach.getBoundingClientRect();
+    const at = { x: rb.left + rb.width * 0.35, y: rb.top + rb.height * 0.35 };
+    const had = junctions();
+
+    // A press with no movement must leave the wire alone, or every stray
+    // click on a wire would litter the circuit with junctions.
+    reach.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, clientX: at.x, clientY: at.y }));
+    w.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: at.x, clientY: at.y }));
+    await wait(250);
+    check('clicking a wire without dragging leaves it alone', junctions() === had, had + ' -> ' + junctions());
+
+    reach.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, clientX: at.x, clientY: at.y }));
+    w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: at.x + 50, clientY: at.y + 45 }));
+    w.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: at.x + 50, clientY: at.y + 45 }));
+    await wait(350);
+    check('dragging from anywhere on a wire branches it', junctions() > had, had + ' -> ' + junctions());
+  }
+
+  // --- moving a junction ---
+  //
+  // Branching leaves a junction on the wire. It is a thing on the canvas
+  // like any other, so dragging it should move it.
+  const junction = d.querySelector('.wire-port');
+  if (!junction) {
+    results.push('SKIP  dragging a junction moves it   [no junction on this circuit]');
+  } else {
+    const was = junction.getAttribute('transform');
+    const jp = centre(junction);
+    junction.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, clientX: jp.x, clientY: jp.y }));
+    w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: jp.x + 45, clientY: jp.y + 25 }));
+    w.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: jp.x + 45, clientY: jp.y + 25 }));
+    await wait(300);
+    const now = d.querySelector('.wire-port').getAttribute('transform');
+    check('dragging a junction moves it', was !== now, was + ' -> ' + now);
   }
 
   // --- a wire that has to double back ---

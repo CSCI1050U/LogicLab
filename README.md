@@ -198,6 +198,15 @@ To move a wire's end, take hold of it where it meets an input port and drop
 it on another one. An output port starts a new wire instead, since one
 output can drive several inputs.
 
+To branch, drag from anywhere along a wire. The dot that follows the
+pointer shows where the branch would start, but it is a sign of what will
+happen rather than a target to hit. Branching leaves a junction behind,
+which is a thing on the canvas like any other: drag it to move it. Holding
+shift while dragging a junction starts a new wire from it instead.
+
+A press on a wire that does not move does nothing, so clicking one by
+accident will not leave a junction behind.
+
 ## Simulation Timing
 
 One simulation step is one gate delay. A gate reads its inputs and updates its

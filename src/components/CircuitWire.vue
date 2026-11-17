@@ -17,8 +17,11 @@
     />
 
     <!-- A wire drawn thin is hard to hit, so the pointer gets a wider strip
-         of nothing to aim at. -->
+         of nothing to aim at. Dragging anywhere along it starts a new wire
+         from that point. The dot below shows where that would be; hitting
+         the dot is not required, which is what made branching fiddly. -->
     <path
+      class="wire-reach"
       :d="wire.path"
       stroke="transparent"
       :stroke-width="hitStrokeWidth"
@@ -27,6 +30,7 @@
       @mouseenter="$emit('hover', wire.wireId, $event)"
       @mousemove="$emit('move', wire.wireId, $event)"
       @mouseleave="$emit('leave', wire.wireId)"
+      @pointerdown.stop="$emit('branch-down', wire.wireId, null, $event)"
     />
 
     <!-- Keeps the pointer within the midpoint control while reaching for it. -->
@@ -54,6 +58,18 @@
       @mousemove="$emit('move', wire.wireId, $event)"
       @mouseleave="$emit('leave', wire.wireId)"
       @pointerdown.stop="$emit('midpoint-down', wire.wireId, $event)"
+    />
+
+    <!-- A target around the dot, the way ports have one. -->
+    <circle
+      v-if="wire.cursorDot"
+      :cx="wire.cursorDot.x"
+      :cy="wire.cursorDot.y"
+      :r="dotRadius * 2.6"
+      class="branch-reach"
+      @mouseenter="$emit('hover', wire.wireId, $event)"
+      @mousemove="$emit('move', wire.wireId, $event)"
+      @pointerdown.stop="$emit('branch-down', wire.wireId, wire.cursorDot.t, $event)"
     />
 
     <circle
@@ -139,6 +155,17 @@ export default {
 .midpoint-hit-area {
   pointer-events: auto;
   cursor: ew-resize;
+}
+
+.branch-reach {
+  fill: transparent;
+  stroke: none;
+  pointer-events: auto;
+  cursor: crosshair;
+}
+
+.wire-reach {
+  cursor: crosshair;
 }
 
 .midpoint-control:hover {

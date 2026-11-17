@@ -227,7 +227,7 @@ import {
   worldToScreen,
   screenToWorld
 } from "../sim.js";
-import { getAllRenderedWires } from "../wireRenderer.js";
+import { getAllRenderedWires, findNearestT } from "../wireRenderer.js";
 import {
   createWireInteractionState,
   startWireDrag as wiStartWireDrag,
@@ -244,6 +244,10 @@ import {
   updateHoverMousePos,
   clearHoveredWire
 } from "../wireInteraction.js";
+
+// How far the pointer must move before pressing on a wire counts as
+// drawing a new one from it rather than just clicking the wire.
+const BRANCH_DRAG_THRESHOLD = 3;
 
 import CircuitNode from "./CircuitNode.vue";
 import CircuitWire from "./CircuitWire.vue";
@@ -637,26 +641,50 @@ export default {
     },
 
     onBranchDrag(parentWireId, branchT, e) {
-      wiStartBranchDrag(this.wireState, parentWireId, branchT, e, this.$refs.canvas);
+      // Nothing happens until the pointer actually moves. Branching splits
+      // the wire and leaves a junction behind, so doing it on the press
+      // would mean a stray click on a wire litters the circuit with them.
+      const rect = this.$refs.canvas.getBoundingClientRect();
+      const origin = { x: e.clientX, y: e.clientY };
+      let started = false;
+
+      const begin = () => {
+        // Dragging the dot knows where along the wire it is. Dragging the
+        // wire itself does not, so the point is worked out from where the
+        // pointer went down, not from where it has got to.
+        const t = branchT === null
+          ? findNearestT(parentWireId, origin.x - rect.left, origin.y - rect.top)
+          : branchT;
+
+        wiStartBranchDrag(this.wireState, parentWireId, t, e, this.$refs.canvas);
+        started = true;
+      };
+
       this._wirePreviewMoveHandler = (evt) => {
+        if (!started) {
+          if (Math.hypot(evt.clientX - origin.x, evt.clientY - origin.y) < BRANCH_DRAG_THRESHOLD) return;
+          begin();
+        }
         wiMoveWirePreview(this.wireState, evt, this.$refs.canvas);
-        };
+      };
+
       this._wirePreviewUpHandler = () => {
-        wiHandleWireDropOnCanvas(this.wireState);
+        if (started) wiHandleWireDropOnCanvas(this.wireState);
         this._cleanupWireListeners();
-        };
+      };
+
       window.addEventListener("pointermove", this._wirePreviewMoveHandler);
       window.addEventListener("pointerup", this._wirePreviewUpHandler);
+    },
+
+    computePreviewPath() {
+      return wiGetPreviewWirePath(this.wireState);
     },
 
     onWireDrop(toKey, toPort, e) {
       if (!this.wireState.draggingWire) return;
       wiHandleWireDrop(this.wireState, toKey, toPort);
       this._cleanupWireListeners();
-    },
-
-    computePreviewPath() {
-      return wiGetPreviewWirePath(this.wireState);
     },
 
     onWireHover(wireId, event) {
@@ -713,7 +741,13 @@ export default {
     // Wire port
 
     onWirePortDown(key, e) {
-      if (e.shiftKey) {
+      // A junction is a thing on the canvas, so dragging it moves it, the
+      // same as dragging anything else. It used to start a new wire unless
+      // shift was held, which is not a thing anyone would guess, and left
+      // junctions looking fixed in place. Starting a wire from one is the
+      // shift gesture now -- and rarely needed, since any wire can be
+      // branched from anywhere along it.
+      if (!e.shiftKey) {
         e.preventDefault();
         this.startMove(key, e);
       } else {
