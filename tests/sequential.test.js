@@ -49,11 +49,32 @@ describe('SR NOR latch', () => {
   });
 
   test('both inputs high drives both outputs low', () => {
-    // The disallowed input combination. Real hardware is indeterminate when
-    // released from here; this records what the engine currently does.
+    // The disallowed input combination: it defeats the latch and forces
+    // both outputs low, so they stop being complements of each other.
     const c = srLatch();
     c.set({ S: 1, R: 1 }).settle();
     assert.deepEqual(c.states('N1', 'N2'), [0, 0]);
+  });
+
+  test('releasing both inputs at once never settles', () => {
+    // Letting go of the disallowed state leaves the two gates in a perfectly
+    // matched race, and nothing in the circuit decides it. Real hardware is
+    // settled by tiny differences between the gates; with both sides equal
+    // the honest answer is that there is no answer, so the latch oscillates
+    // rather than reporting a winner.
+    const c = srLatch();
+
+    c.set({ S: 1, R: 1 }).settle();
+    c.set({ S: 0, R: 0 });
+
+    const { settled } = c.settle(30);
+    assert.equal(settled, false, 'a tied race must not resolve to a definite state');
+
+    const rows = c.trace(['N1', 'N2'], 6);
+    rows.forEach(([q, qb], i) => {
+      assert.equal(q, qb, `both outputs should move together at step ${i + 1}`);
+    });
+    assert.notDeepEqual(rows[0], rows[1], 'and they should keep changing');
   });
 });
 

@@ -1784,13 +1784,33 @@ function decode7Segment(inputs) {
   return (val >= 0 && val <= 15) ? segMap[val] : [0,0,0,0,0,0,0];
 }
 
-function resolve_local_node(node, localSystem) {
+/** Compare two signal values, either of which may be a multi-output array. */
+function statesEqual(a, b) {
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b)) return false;
+    return a.length === b.length && a.every((v, i) => v === b[i]);
+  }
+  return a === b;
+}
+
+/**
+ * Work out one node inside a module's sub-circuit, without writing anything.
+ *
+ * The mirror of computeNodeState() for nodes one level down. Returns null
+ * when there is nothing to work out.
+ */
+function computeLocalNodeState(node, localSystem) {
   const moduleName = localSystem[node]["Truth"];
   const moduleDef = TRUTHTABLE[moduleName];
 
+  if (moduleName === "CLOCK") {
+    // A clock inside a module runs on its own timer, exactly as one on the
+    // top-level canvas does.
+    return nextClockState(localSystem[node]);
+  }
+
   // 7-segment display: decode 4-bit BCD to 7 segment pattern
   if (moduleName === "7SEG") {
-    // Create array with 4 slots, fill by port position
     const inputs = [UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN];
     for (const i of localSystem[node]["Inputs"]) {
       const portIdx = i.toPort !== undefined ? i.toPort : 0;
@@ -1800,10 +1820,9 @@ function resolve_local_node(node, localSystem) {
         }
       }
     }
-    localSystem[node]["State"] = decode7Segment(inputs);
-    return;
+    return { State: decode7Segment(inputs) };
   }
-  
+
   // Handle custom modules with subsystems (nested modules)
   if (moduleDef && moduleDef.Subsystem) {
     const previousState = localSystem[node]["InternalState"] || null;
@@ -1815,34 +1834,49 @@ function resolve_local_node(node, localSystem) {
       previousState,
       localSystem
     );
-    localSystem[node]["InternalState"] = result.newState;
-    localSystem[node]["State"] = result.outputs;
-    return;
+    return { State: result.outputs, InternalState: result.newState, busy: result.busy };
   }
-  
+
   // Handle basic logic gates
   if (moduleDef && moduleDef["Logic"]) {
     const hasInputPorts = (moduleDef["INPUT_PORTS"] || []).length > 0;
 
     if (!hasInputPorts) {
-      localSystem[node]["State"] = normalizeSignal(localSystem[node]["State"]);
-      return;
+      return { State: normalizeSignal(localSystem[node]["State"]) };
     }
 
     const inputs = gatherInputs(localSystem[node], localSystem, moduleDef);
-    localSystem[node]["State"] = lookupLogic(moduleDef["Logic"], inputs);
+    return { State: lookupLogic(moduleDef["Logic"], inputs) };
   }
+
+  return null;
+}
+
+/**
+ * A module's internals at power-up.
+ *
+ * The saved sub-circuit carries whatever values its gates happened to hold
+ * when the module was created. Those are stale, so they are cleared: a new
+ * instance starts with its gates unknown and its switches low, which is how
+ * the same circuit would start if it were drawn on the canvas instead.
+ */
+function freshSubsystemState(subsystemDef) {
+  const localSystem = JSON.parse(JSON.stringify(subsystemDef));
+
+  for (const key in localSystem) {
+    const truth = localSystem[key]["Truth"];
+    localSystem[key]["State"] = (truth === "IN" || truth === "CLOCK") ? 0 : null;
+    delete localSystem[key]["InternalState"];
+    if (truth === "CLOCK") localSystem[key]["Phase"] = 0;
+  }
+
+  return localSystem;
 }
 
 function resolve_subsystem(nodeKey, subsystemDef, inputNodesList, outputNodesList, existingState, parentSystem = null) {
   const activeSystem = parentSystem || getActiveSystem();
   
-  let localSystem;
-  if (existingState) {
-    localSystem = existingState;
-  } else {
-    localSystem = JSON.parse(JSON.stringify(subsystemDef));
-  }
+  const localSystem = existingState || freshSubsystemState(subsystemDef);
 
   const globalInputs = activeSystem[nodeKey]["Inputs"];
 
@@ -1879,21 +1913,35 @@ function resolve_subsystem(nodeKey, subsystemDef, inputNodesList, outputNodesLis
     localSystem[localInputID]["State"] = val;
   }
 
-  const MAX_SUB_STEPS = 20;
-  for (let step = 0; step < MAX_SUB_STEPS; step++) {
-    let changed = false;
-    for (const localKey in localSystem) {
-      const modType = localSystem[localKey]["Truth"];
-      if (modType === "IN") continue;
+  // One step, and one step only. Every node inside the module is read
+  // before any of them is written, which is the same rule the top level
+  // follows. A module therefore takes as long to respond as the circuit it
+  // was built from, instead of settling instantly, and the answer no longer
+  // depends on the order its gates happen to be stored in.
+  const nextStates = [];
+  for (const localKey in localSystem) {
+    if (localSystem[localKey]["Truth"] === "IN") continue;
+    nextStates.push([localKey, computeLocalNodeState(localKey, localSystem)]);
+  }
 
-      const oldState = localSystem[localKey]["State"];
-      resolve_local_node(localKey, localSystem); 
-      
-      if (localSystem[localKey]["State"] !== oldState) {
-        changed = true;
-      }
+  // Still busy if anything inside changed, or if anything inside is itself
+  // still busy. The caller keeps stepping a busy module even while its own
+  // inputs sit still, so propagation within it can finish.
+  let busy = false;
+
+  for (const [localKey, next] of nextStates) {
+    if (!next) continue;
+
+    if (!statesEqual(localSystem[localKey]["State"], next.State)) busy = true;
+    if (next.busy) busy = true;
+
+    if (Object.prototype.hasOwnProperty.call(next, "InternalState")) {
+      localSystem[localKey]["InternalState"] = next.InternalState;
     }
-    if (!changed) break;
+    if (Object.prototype.hasOwnProperty.call(next, "Phase")) {
+      localSystem[localKey]["Phase"] = next.Phase;
+    }
+    localSystem[localKey]["State"] = next.State;
   }
 
   let finalOutputs = [];
@@ -1907,7 +1955,8 @@ function resolve_subsystem(nodeKey, subsystemDef, inputNodesList, outputNodesLis
 
   return {
     outputs: finalOutputs,
-    newState: localSystem
+    newState: localSystem,
+    busy
   };
 }
 
@@ -1974,7 +2023,7 @@ export function computeNodeState(node) {
       previousState
     );
 
-    return { State: result.outputs, InternalState: result.newState };
+    return { State: result.outputs, InternalState: result.newState, busy: result.busy };
 
   } 
   else {
@@ -2085,8 +2134,17 @@ export function simulate() {
 
   // Whatever these nodes feed has to be looked at next step.
   const temp_nodes = [];
-  for (const [node] of pending) {
+  for (const [node, next] of pending) {
     if (!activeSystem[node]) continue;
+
+    // A custom module takes several steps to settle internally, the same as
+    // the circuit it was built from. While it is still settling it stays on
+    // the frontier, so it keeps being stepped even though nothing feeding
+    // it has changed.
+    if (next?.busy && !temp_nodes.includes(node)) {
+      temp_nodes.push(node);
+    }
+
     for (const output of activeSystem[node]["Outputs"] || []) {
       if (!temp_nodes.includes(output.key)) {
         temp_nodes.push(output.key);

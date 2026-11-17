@@ -126,8 +126,12 @@ export function undefineModule(name) {
 }
 
 function snapshot(system) {
+  // Includes each node's InternalState, because a custom module takes
+  // several steps to settle inside and none of that shows up in its own
+  // output until it finishes. Watching only the outputs would call a
+  // circuit settled while a module in it was still propagating.
   return JSON.stringify(
-    Object.keys(system).map((k) => system[k].State)
+    Object.keys(system).map((k) => [system[k].State, system[k].InternalState ?? null])
   );
 }
 
