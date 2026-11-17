@@ -187,6 +187,17 @@ while it ran forwards says nothing about where it belongs once a component
 has moved and it now doubles back, so it is routed automatically again
 rather than flung somewhere arbitrary.
 
+Two ports within six units of level are joined by a single straight run
+instead. Components snap to a five-unit grid, so lining two gates up by eye
+and landing a step off is the common near miss; routed as a corner it
+becomes a short vertical with a rounded turn at each end, which reads as a
+kink rather than a straight wire. Move either component far enough out of
+line and the corner comes back on its own.
+
+To move a wire's end, take hold of it where it meets an input port and drop
+it on another one. An output port starts a new wire instead, since one
+output can drive several inputs.
+
 ## Simulation Timing
 
 One simulation step is one gate delay. A gate reads its inputs and updates its
@@ -317,6 +328,8 @@ appearing. None of it shows up in a screenshot, and none of it is
 reachable from the engine tests.
 
 `npm run check -- --circuit latch` runs the same checks on a feedback loop,
-where the wires double back.
+where the wires double back. `npm run visual -- --circuit levels` draws
+pairs of ports at increasing drops, which shows where a wire stops being
+drawn straight and starts turning a corner.
 
 Both need a `chromium` on the path.

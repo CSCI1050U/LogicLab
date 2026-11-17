@@ -78,6 +78,51 @@ describe('routing forwards', () => {
   });
 });
 
+describe('wires that are nearly level', () => {
+  test('ports a hair apart are joined by one straight run', () => {
+    // Three units of drop over two hundred reads as straight. Routed as a
+    // corner it is a visible kink instead, which looks like a defect.
+    const route = planRoute({ x: 0, y: 0 }, { x: 200, y: 3 });
+
+    assert.equal(route.points.length, 2, 'should be a single run, not a jog');
+    assert.equal(route.straight, true);
+    assert.deepEqual(route.points[0], { x: 0, y: 0 });
+    assert.deepEqual(route.points[1], { x: 200, y: 3 });
+  });
+
+  test('ports exactly level are joined by one straight run', () => {
+    const route = planRoute({ x: 0, y: 40 }, { x: 180, y: 40 });
+    assert.equal(route.points.length, 2);
+  });
+
+  test('ports clearly apart go back to turning a corner', () => {
+    const route = planRoute({ x: 0, y: 0 }, { x: 200, y: 60 });
+
+    assert.equal(route.points.length, 4, 'should turn a corner again');
+    assert.ok(!route.straight);
+    assertOrthogonal(route.points);
+  });
+
+  test('a wire doubling back is never straightened', () => {
+    // However level the two ports are, a wire whose target is behind its
+    // source has to go around.
+    const route = planRoute({ x: 200, y: 50 }, { x: 40, y: 50 });
+
+    assert.ok(route.points.length > 2, 'cannot be a single run');
+    assertOrthogonal(route.points);
+    assert.ok(route.points[1].x > 200, 'still leaves the output forwards');
+  });
+
+  test('a wire the user has placed keeps its corner', () => {
+    // They moved it on purpose, so it is not straightened out from under
+    // them.
+    const route = planRoute({ x: 0, y: 0 }, { x: 200, y: 3 }, { midXOffset: 40 });
+
+    assert.equal(route.points.length, 4);
+    assert.equal(route.placedByHand, true);
+  });
+});
+
 describe('routing backwards', () => {
   // A feedback loop: the target sits to the left of the source. This is what
   // every latch a student builds looks like.

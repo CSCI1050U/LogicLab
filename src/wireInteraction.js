@@ -232,9 +232,14 @@ export function startMidpointDrag(state, wireId, event) {
     const end = getInputPortWorldPos(wire.target.moduleKey, wire.target.portIndex, getActiveSystem(), TRUTHTABLE);
 
     if (start && end) {
+      // midX and midY are where the route says its movable part sits. For a
+      // wire drawn as one straight run that is simply halfway, so taking
+      // hold of it does not jump the corner to the far end -- which reading
+      // the second point would do, since a straight run's second point is
+      // the target.
       const offset = axis === 'y'
         ? rendered.midY - (start.y + end.y) / 2
-        : (rendered.points[1]?.x ?? (start.x + end.x) / 2) - (start.x + end.x) / 2;
+        : rendered.midX - (start.x + end.x) / 2;
 
       if (offset) {
         if (axis === 'y') wire.channelOffset = offset;

@@ -81,6 +81,23 @@ async function buildCircuit(name) {
     sim.createWire(n1, 0, q, 0);
     sim.createWire(n2, 0, qb, 0);
     set(s, 1); set(r, 0);
+  } else if (name === 'levels') {
+    // Pairs at increasing drops, for seeing where a wire stops being drawn
+    // as one straight run and starts turning a corner. An input's output
+    // sits ten units below an AND's first input, so an offset of -10 puts
+    // the two exactly level; the rest step away from there.
+    //
+    // Reading down: five units out of line, level, five the other way, ten,
+    // twenty. The first three should be single runs and the last two should
+    // turn a corner.
+    const offsets = [-5, -10, -15, -20, -30];
+    offsets.forEach((offset, row) => {
+      const y = 100 + row * 90;
+      const from = place('IN', 140, y + offset);
+      const gate = place('AND', 420, y);
+      sim.createWire(from, 0, gate, 0);
+      set(from, 1);
+    });
   } else {
     // Something of everything the canvas has to draw: gates, a boxed
     // component, a clock, a display, crossing wires, and unknown signals.
@@ -206,6 +223,30 @@ async function run() {
       await wait(400);
       check('dragging the branch dot makes a junction', junctions() > junctionsBefore, junctionsBefore + ' -> ' + junctions());
     }
+  }
+
+  // --- moving the end of a wire ---
+  //
+  // Taking hold of a wire where it meets an input port lifts it off, and
+  // dropping it on another port reconnects it there.
+  const sevenSeg = nodes().find((n) => n.querySelectorAll('.port').length >= 4);
+  const wired = nodes().find((n) => n.querySelectorAll('.port').length === 3 && !n.textContent.includes('flip-flop'));
+
+  if (sevenSeg && wired) {
+    const grab = [...wired.querySelectorAll('.port')][0];
+    const free = [...sevenSeg.querySelectorAll('.port')][3];
+    const gp = centre(grab), fp = centre(free);
+    const held = wires();
+
+    grab.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, clientX: gp.x, clientY: gp.y }));
+    w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: (gp.x + fp.x) / 2, clientY: (gp.y + fp.y) / 2 }));
+    await wait(250);
+    check('the end of a wire lifts off its port', wires() === held - 1, held + ' -> ' + wires() + ' while held');
+
+    w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: fp.x, clientY: fp.y }));
+    free.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: fp.x, clientY: fp.y }));
+    await wait(300);
+    check('dropping it on another port reconnects it', wires() === held, held + ' -> ' + wires());
   }
 
   // --- a wire that has to double back ---

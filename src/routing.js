@@ -19,6 +19,22 @@ export const PORT_LEAD = 12;
 export const OBSTACLE_MARGIN = 10;
 
 /**
+ * How far out of level two ports can be while the wire between them is
+ * still drawn as one straight run.
+ *
+ * Routed as a corner, a drop of a few units becomes a short vertical with a
+ * rounded turn at each end: a visible kink in a line that ought to read as
+ * straight, which looks like a defect in the circuit rather than a feature
+ * of it. Drawn as a single run, the same few units are imperceptible.
+ *
+ * Six, because components snap to a five-unit grid. Two ports that are a
+ * grid step out of line are the near miss worth catching -- a student lines
+ * two gates up by eye, lands one step off, and gets a kink. A drop of ten
+ * or more is a real difference and keeps its corner.
+ */
+export const STRAIGHT_TOLERANCE = 6;
+
+/**
  * How far apart two wires are kept when they would otherwise run along the
  * same channel. Two wires drawn on top of each other read as one wire, and
  * a latch is two wires doubling back through the same gap.
@@ -201,6 +217,20 @@ function planForward(start, end, obstacles, preferredMidX, takenChannels = []) {
  */
 export function planRoute(start, end, { obstacles = [], midXOffset = 0, channelOffset = 0, takenChannels = [] } = {}) {
   const hasRoom = end.x - start.x >= PORT_LEAD * 2;
+
+  // Near enough to level to draw as one run. Recomputed from where the
+  // ports actually are, so moving a component far enough out of line turns
+  // the corner back again on its own.
+  if (hasRoom && !midXOffset && Math.abs(end.y - start.y) <= STRAIGHT_TOLERANCE) {
+    return {
+      points: [{ x: start.x, y: start.y }, { x: end.x, y: end.y }],
+      midX: (start.x + end.x) / 2,
+      midY: (start.y + end.y) / 2,
+      axis: 'x',
+      straight: true,
+      placedByHand: false,
+    };
+  }
 
   // A wire running forwards that the user has placed stays exactly where
   // they put it, obstacles and all. Moving it back would be worse than
