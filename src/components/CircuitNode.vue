@@ -9,10 +9,10 @@
   <!-- A wire port is a bare junction on a wire, so it is drawn as a dot
        rather than a symbol with ports of its own. -->
   <div
-    v-if="isWirePort"
+    v-if="isWirePort()"
     class="wire-port-module"
     :class="{ 'module-selected': selected }"
-    :style="wirePortStyle"
+    :style="wirePortStyle()"
     @pointerdown.stop="$emit('wire-port-down', nodeKey, $event)"
     @pointerup.stop="$emit('wire-port-up', nodeKey, $event)"
     @click.stop="$emit('select', nodeKey, $event)"
@@ -25,25 +25,25 @@
     class="module"
     :class="{
       'module-selected': selected,
-      'module-state-filled': isStateFilled,
+      'module-state-filled': isStateFilled(),
       'module-state-on': module.State === 1
     }"
-    :style="moduleStyle"
+    :style="moduleStyle()"
     @pointerdown="$emit('move-start', nodeKey, $event)"
     @click="$emit('select', nodeKey, $event)"
   >
     <div
       v-if="module.Label"
       class="module-label"
-      :class="`module-label-${labelSide}`"
+      :class="`module-label-${labelSide()}`"
     >
       {{ module.Label }}
     </div>
 
-    <div class="module-body" v-html="graphic"></div>
+    <div class="module-body" v-html="graphic()"></div>
 
     <div
-      v-for="(port, index) in inputPorts"
+      v-for="(port, index) in inputPorts()"
       :key="'in-' + index"
       :class="['port', 'input-port', { 'invalid-input-port': isInputPortInvalid(index) }]"
       :style="{ left: port.x + 'px', top: port.y + 'px' }"
@@ -52,7 +52,7 @@
     ></div>
 
     <div
-      v-for="(port, index) in outputPorts"
+      v-for="(port, index) in outputPorts()"
       :key="'out-' + index"
       class="port output-port"
       :style="{ left: port.x + 'px', top: port.y + 'px' }"
@@ -83,6 +83,14 @@ export default {
     module: { type: Object, required: true },
     /** CANVAS_VIEW, for placing the node on screen. */
     canvasView: { type: Object, required: true },
+    /**
+     * Bumped by the canvas whenever anything changed.
+     *
+     * The circuit lives in plain objects that Vue does not track, and both
+     * the node and the view arrive as the same objects every time, so there
+     * is nothing for Vue to notice. This prop is the signal to look again.
+     */
+    revision: { type: Number, default: 0 },
     selected: { type: Boolean, default: false },
   },
 
@@ -96,21 +104,31 @@ export default {
     'wire-port-up',
   ],
 
-  computed: {
+  methods: {
+    /**
+     * None of these are computed properties, deliberately.
+     *
+     * A computed caches until one of its tracked dependencies changes, and
+     * nothing here is tracked: the circuit, the registry and the view are
+     * plain objects that the engine mutates directly, behind Vue's back. A
+     * cached value would simply never be rebuilt. Caching the position this
+     * way is what once left components unscaled while the wires zoomed
+     * around them.
+     */
     definition() {
       return TRUTHTABLE[this.module.Truth] || {};
     },
 
     isWirePort() {
-      return !!this.definition.isWirePort;
+      return !!this.definition().isWirePort;
     },
 
     inputPorts() {
-      return this.definition.INPUT_PORTS || [];
+      return this.definition().INPUT_PORTS || [];
     },
 
     outputPorts() {
-      return this.definition.OUTPUT_PORTS || [];
+      return this.definition().OUTPUT_PORTS || [];
     },
 
     /** Components whose whole body is filled to show their signal. */
@@ -132,10 +150,10 @@ export default {
     },
 
     moduleStyle() {
-      const size = getModuleSize(this.definition);
+      const size = getModuleSize(this.definition());
       return {
-        left: this.screenPosition.x + 'px',
-        top: this.screenPosition.y + 'px',
+        left: this.screenPosition().x + 'px',
+        top: this.screenPosition().y + 'px',
         width: size.width + 'px',
         height: size.height + 'px',
         transform: `scale(${this.canvasView.zoom})`,
@@ -145,8 +163,8 @@ export default {
 
     wirePortStyle() {
       return {
-        left: this.screenPosition.x + 'px',
-        top: this.screenPosition.y + 'px',
+        left: this.screenPosition().x + 'px',
+        top: this.screenPosition().y + 'px',
         width: '16px',
         height: '16px',
         transform: `scale(${this.canvasView.zoom})`,
@@ -172,11 +190,9 @@ export default {
         `;
       }
 
-      return this.definition.Graphic || '';
+      return this.definition().Graphic || '';
     },
-  },
 
-  methods: {
     /** Two wires driving one input port is a mistake worth showing. */
     isInputPortInvalid(portIndex) {
       return getWiresToPort(this.nodeKey, portIndex).length > 1;
