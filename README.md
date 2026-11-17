@@ -278,4 +278,21 @@ the real controls, and writes a PNG. Look at it. Zoom is worth checking
 after any change to how components are drawn, because at 100% a stale
 transform looks exactly like a fresh one.
 
-Needs a `chromium` on the path.
+For the parts a picture cannot show, the same harness runs the canvas
+instead of photographing it:
+
+```bash
+npm run check
+```
+
+It selects a component, drags it and measures how far it actually moved,
+draws a wire from one port to another, hovers a wire to bring up its
+controls, branches a junction off it, and deletes something. Each step
+passes or fails, and the command exits non-zero if any of them failed.
+
+These are the failures that hide: a component that stops following the
+pointer, a port that stops accepting a wire, a control that stops
+appearing. None of it shows up in a screenshot, and none of it is
+reachable from the engine tests.
+
+Both need a `chromium` on the path.

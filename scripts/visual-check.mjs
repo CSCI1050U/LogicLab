@@ -36,6 +36,7 @@ function arg(name, fallback = null) {
   return next && !next.startsWith('--') ? next : true;
 }
 
+const interact = !!arg('interact', false);
 const circuitName = arg('circuit', 'demo');
 const zoomClicks = Number(arg('zoom', 0)) || 0;
 const dark = !!arg('dark', false);
@@ -119,11 +120,114 @@ async function buildCircuit(name) {
   return saved;
 }
 
+// --- The checks -----------------------------------------------------------
+//
+// Scripted interactions, run against the real app. They cover the things
+// that break silently: a component that stops following the pointer, a port
+// that stops accepting a wire, a control that stops appearing. None of it
+// shows up in a screenshot, and none of it is reachable from the engine
+// tests.
+
+const INTERACTION_SCRIPT = `
+const results = [];
+const check = (name, passed, detail) =>
+  results.push((passed ? 'PASS  ' : 'FAIL  ') + name + (detail ? '   [' + detail + ']' : ''));
+const report = () => { document.getElementById('results').textContent = results.join('\\n'); };
+const centre = (el) => { const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function run() {
+  const d = frame.contentDocument, w = frame.contentWindow;
+  const nodes = () => [...d.querySelectorAll('.circuit-node')];
+  const wires = () => d.querySelectorAll('.wire-path').length;
+  const junctions = () => d.querySelectorAll('.wire-port').length;
+
+  check('the circuit is drawn', nodes().length > 0 && wires() > 0, nodes().length + ' components, ' + wires() + ' wires');
+  check('the palette is filled', d.querySelectorAll('.module-item, [class*=module-card], .modules-list *').length > 0);
+
+  // --- selecting and moving ---
+  const node = nodes()[3];
+  node.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+  await wait(250);
+  check('clicking selects a component', d.querySelectorAll('.circuit-node.is-selected').length === 1);
+  check('selecting opens the details panel', !!d.querySelector('.module-details'));
+
+  const before = node.getAttribute('transform');
+  const from = centre(node);
+  node.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, clientX: from.x, clientY: from.y }));
+  w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: from.x + 60, clientY: from.y + 40 }));
+  w.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: from.x + 60, clientY: from.y + 40 }));
+  await wait(300);
+  const moved = nodes()[3].getAttribute('transform');
+  const shift = (a, b) => {
+    const pa = a.match(/-?[\\d.]+/g).map(Number), pb = b.match(/-?[\\d.]+/g).map(Number);
+    return [pb[0] - pa[0], pb[1] - pa[1]];
+  };
+  const [dx, dy] = shift(before, moved);
+  check('dragging moves it as far as the pointer went', dx === 60 && dy === 40, 'moved ' + dx + ',' + dy);
+
+  // --- drawing a wire ---
+  const dff = nodes().find((n) => n.textContent.includes('flip-flop'));
+  const source = nodes().find((n) => n.querySelectorAll('.port').length === 1);
+  if (dff && source) {
+    const target = [...dff.querySelectorAll('.port')][2];
+    const sp = centre(source.querySelector('.port')), tp = centre(target);
+    const wiresBefore = wires();
+    source.querySelector('.port').dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, clientX: sp.x, clientY: sp.y }));
+    w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: (sp.x + tp.x) / 2, clientY: (sp.y + tp.y) / 2 }));
+    await wait(200);
+    check('a preview follows the pointer while drawing', !!d.querySelector('.wire-preview'));
+    w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: tp.x, clientY: tp.y }));
+    target.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: tp.x, clientY: tp.y }));
+    await wait(300);
+    check('dropping on a free port makes a wire', wires() === wiresBefore + 1, wiresBefore + ' -> ' + wires());
+  }
+
+  // --- the controls that appear on a wire ---
+  const strip = [...d.querySelectorAll('path')].find((x) => x.getAttribute('stroke') === 'transparent');
+  if (strip) {
+    const group = strip.closest('.wire-group');
+    const box = strip.getBoundingClientRect();
+    const near = { x: box.left + box.width * 0.25, y: box.top + box.height * 0.25 };
+    strip.dispatchEvent(new w.MouseEvent('mouseenter', { bubbles: true, clientX: near.x, clientY: near.y }));
+    strip.dispatchEvent(new w.MouseEvent('mousemove', { bubbles: true, clientX: near.x, clientY: near.y }));
+    await wait(300);
+
+    check('hovering a wire shows its midpoint control', !!group.querySelector('.midpoint-control, .midpoint-hit-area'));
+
+    const dot = group.querySelector('.branch-dot');
+    check('hovering a wire shows a branch dot', !!dot);
+    if (dot) {
+      const junctionsBefore = junctions();
+      const c = centre(dot);
+      dot.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, clientX: c.x, clientY: c.y }));
+      w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: c.x, clientY: c.y + 70 }));
+      w.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: c.x, clientY: c.y + 70 }));
+      await wait(400);
+      check('dragging the branch dot makes a junction', junctions() > junctionsBefore, junctionsBefore + ' -> ' + junctions());
+    }
+  }
+
+  // --- deleting ---
+  nodes()[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+  await wait(200);
+  const countBefore = nodes().length;
+  w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+  await wait(300);
+  check('Delete removes the selected component', nodes().length === countBefore - 1, countBefore + ' -> ' + nodes().length);
+
+  report();
+}
+
+run().catch((e) => { results.push('FAIL  the checks themselves threw   [' + e.message + ']'); report(); });
+`;
+
 // --- The page that drives the app ---------------------------------------
 
 function driverPage(circuitJson) {
   return `<!doctype html><meta charset=utf-8><title>visual check</title>
 <style>html,body{margin:0;height:100%}iframe{width:${width}px;height:${height}px;border:0;display:block}</style>
+<pre id=results>running</pre>
 <iframe id=app></iframe>
 <script>
 try {
@@ -135,6 +239,7 @@ const frame = document.getElementById('app');
 frame.src = './index.html';
 
 frame.onload = () => setTimeout(() => {
+  if (${interact}) { ${INTERACTION_SCRIPT} ; return; }
   const clicks = ${zoomClicks};
   if (!clicks) return;
   const d = frame.contentDocument, w = frame.contentWindow;
@@ -238,32 +343,54 @@ function stagingDir() {
 }
 
 const staging = join(stagingDir(), 'shot.png');
-const budget = 4000 + zoomClicks * 300;
+const budget = interact ? 14000 : 4000 + Math.abs(zoomClicks) * 300;
 
-await new Promise((done) => {
-  const child = spawn(browser, [
-    '--headless', '--disable-gpu', '--no-sandbox', '--hide-scrollbars',
-    `--virtual-time-budget=${budget}`,
-    `--screenshot=${staging}`,
-    `--window-size=${width},${height}`,
-    url,
-  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+// Checking prints its findings; looking produces a picture.
+const browserArgs = [
+  '--headless', '--disable-gpu', '--no-sandbox', '--hide-scrollbars',
+  `--virtual-time-budget=${budget}`,
+  `--window-size=${width},${height}`,
+  interact ? '--dump-dom' : `--screenshot=${staging}`,
+  url,
+];
+
+const page = await new Promise((done) => {
+  const child = spawn(browser, browserArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
   let errors = '';
+  child.stdout.on('data', (chunk) => { out += chunk; });
   child.stderr.on('data', (chunk) => { errors += chunk; });
   child.on('exit', () => {
-    if (!existsSync(staging)) {
+    if (!interact && !existsSync(staging)) {
       console.error('The browser did not produce an image.');
       console.error(errors.split('\n').filter((l) => !/fontconfig/i.test(l)).slice(-5).join('\n'));
     }
-    done();
+    done(out);
   });
 });
 
 server.close();
+rmSync(work, { recursive: true, force: true });
+rmSync(dirname(staging), { recursive: true, force: true });
+
+if (interact) {
+  const match = /<pre id="results">([\s\S]*?)<\/pre>/.exec(page);
+  const lines = match ? match[1].split('\n').map((l) => l.trim()).filter(Boolean) : [];
+
+  if (!lines.length || lines[0] === 'running') {
+    console.error('The checks did not finish. The app may not have loaded.');
+    process.exit(1);
+  }
+
+  const decode = (text) => text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  lines.forEach((line) => console.log('  ' + decode(line)));
+
+  const failed = lines.filter((l) => l.startsWith('FAIL')).length;
+  console.log(`\n  ${lines.length - failed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+}
 
 if (existsSync(staging)) {
   cpSync(staging, outPath);
   console.log(`${circuitName} circuit, zoom ${zoomClicks >= 0 ? '+' : ''}${zoomClicks}, ${dark ? 'dark' : 'light'} -> ${outPath}`);
 }
-rmSync(work, { recursive: true, force: true });
-rmSync(dirname(staging), { recursive: true, force: true });
