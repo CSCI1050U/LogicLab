@@ -340,13 +340,6 @@ export const TABS = reactive({
 });
 
 export let STEP_BY_STEP_MODE = 0; 
-let moduleUpdateCallbacks = [];
-let tabUpdateCallbacks = [];
-let viewUpdateCallbacks = [];
-let canvasRefreshFn = null;
-
-let selectedModuleKey = null;
-let sidebarUpdateFn = null;
 
 // Initialization flag to prevent saving blank state during startup
 let isAppInitialized = false;
@@ -371,7 +364,6 @@ export const CANVAS_VIEW = reactive({
   canvasPixelWidth: 0,
   canvasPixelHeight: 0
 });
-
 
 export function clampPan() {
   // Use actual measured canvas size if available, otherwise fall back to estimate
@@ -408,7 +400,6 @@ export function clampPan() {
     CANVAS_VIEW.panY = Math.max(panYMin, Math.min(panYMax, CANVAS_VIEW.panY));
   }
 }
-
 
 export function saveToLocalStorage() {
   try {
@@ -496,11 +487,7 @@ export function loadFromLocalStorage() {
       console.log('Imported tabs from localStorage');
     }
     
-    notifyTabUpdate();
-    notifyModuleUpdate();
-    notifyViewUpdate();
     syncWiresToModules();
-    refreshCanvas();
     
     saveToLocalStorage();
     
@@ -892,9 +879,6 @@ export function createEditTab(moduleName) {
   // Sync wires to module Inputs/Outputs for the newly active tab
   syncWiresToModules();
   
-  refreshCanvas();
-  notifyTabUpdate();
-  notifyViewUpdate();
   notifyStateChanged();
   return tabId;
 }
@@ -941,9 +925,6 @@ export function switchTab(tabId) {
     CANVAS_VIEW.currentZoomIndex = 2;
   }
   
-  refreshCanvas();
-  notifyTabUpdate();
-  notifyViewUpdate();
   notifyStateChanged();
   return true;
 }
@@ -962,8 +943,6 @@ export function deleteTab(tabId) {
     createTab();
   }
   
-  refreshCanvas();
-  notifyTabUpdate();
   notifyStateChanged();
   return true;
 }
@@ -973,7 +952,6 @@ export function renameTab(tabId, newName) {
   if (TABS.tabs[tabId].isEditTab) return false;
   
   TABS.tabs[tabId].name = newName;
-  notifyTabUpdate();
   notifyStateChanged();
   return true;
 }
@@ -1221,10 +1199,6 @@ export function saveEditTab() {
   
   recalculateModuleLogic(moduleName);
   
-  notifyModuleUpdate();
-  notifyTabUpdate();
-  notifyViewUpdate();
-  refreshCanvas();
   notifyStateChanged();
   
   console.log(`Module ${moduleName} has been updated`);
@@ -1235,7 +1209,6 @@ export function markEditTabAsModified() {
   const activeTab = TABS.tabs[TABS.activeTabId];
   if (activeTab && activeTab.isEditTab) {
     activeTab.hasUnsavedChanges = true;
-    notifyTabUpdate();
     notifyStateChanged();
   }
 }
@@ -1313,7 +1286,6 @@ export function setModuleLabel(key, label, side = null) {
       activeSystem[key].LabelSide = side;
     }
     notifyStateChanged();
-    refreshCanvas();
   }
 }
 
@@ -1369,8 +1341,6 @@ export function zoomIn() {
       TABS.tabs[TABS.activeTabId].viewState.currentZoomIndex = CANVAS_VIEW.currentZoomIndex;
     }
     
-    refreshCanvas();
-    notifyViewUpdate();
     notifyStateChanged();
     return true;
   }
@@ -1395,8 +1365,6 @@ export function zoomOut() {
       TABS.tabs[TABS.activeTabId].viewState.currentZoomIndex = CANVAS_VIEW.currentZoomIndex;
     }
     
-    refreshCanvas();
-    notifyViewUpdate();
     notifyStateChanged();
     return true;
   }
@@ -1415,8 +1383,6 @@ export function setZoom(zoomLevel) {
       TABS.tabs[TABS.activeTabId].viewState.currentZoomIndex = CANVAS_VIEW.currentZoomIndex;
     }
     
-    refreshCanvas();
-    notifyViewUpdate();
     notifyStateChanged();
     return true;
   }
@@ -1482,8 +1448,6 @@ export function setZoomSmooth(zoomLevel, screenX = null, screenY = null) {
     TABS.tabs[TABS.activeTabId].viewState.currentZoomIndex = CANVAS_VIEW.currentZoomIndex;
   }
   
-  refreshCanvas();
-  notifyViewUpdate();
   notifyStateChanged();
   return true;
 }
@@ -1498,7 +1462,6 @@ export function setPan(x, y) {
     TABS.tabs[TABS.activeTabId].viewState.panY = CANVAS_VIEW.panY;
   }
   
-  refreshCanvas();
   notifyStateChanged();
 }
 
@@ -1512,7 +1475,6 @@ export function addToPan(deltaX, deltaY) {
     TABS.tabs[TABS.activeTabId].viewState.panY = CANVAS_VIEW.panY;
   }
   
-  refreshCanvas();
   notifyStateChanged();
 }
 
@@ -1532,8 +1494,6 @@ export function resetView() {
     };
   }
   
-  refreshCanvas();
-  notifyViewUpdate();
   notifyStateChanged();
 }
 
@@ -1686,11 +1646,7 @@ export function importData(file) {
       }
       
       // Trigger all necessary updates
-      notifyTabUpdate();
-      notifyModuleUpdate();
-      notifyViewUpdate();
       syncWiresToModules();
-      refreshCanvas();
       
       console.log('Import completed successfully');
     } catch (error) {
@@ -2111,49 +2067,6 @@ export function simulate() {
   activeNodes.push(...temp_nodes);
 }
 
-export function registerCanvasRefresh(fn) {
-  canvasRefreshFn = fn;
-}
-
-export function refreshCanvas() {
-  if (canvasRefreshFn) canvasRefreshFn();
-}
-
-export function registerModuleUpdateCallback(fn) {
-  moduleUpdateCallbacks.push(fn);
-}
-
-function notifyModuleUpdate() {
-  moduleUpdateCallbacks.forEach(fn => fn());
-}
-
-export function registerTabUpdateCallback(fn) {
-  tabUpdateCallbacks.push(fn);
-}
-
-function notifyTabUpdate() {
-  tabUpdateCallbacks.forEach(fn => fn());
-}
-
-export function registerViewUpdateCallback(fn) {
-  viewUpdateCallbacks.push(fn);
-}
-
-function notifyViewUpdate() {
-  viewUpdateCallbacks.forEach(fn => fn());
-}
-
-export function setSelectedModule(key, updateFn) {
-  selectedModuleKey = key;
-  sidebarUpdateFn = updateFn;
-}
-
-function updateSelectedModuleInfo() {
-  if (selectedModuleKey && sidebarUpdateFn) {
-    sidebarUpdateFn();
-  }
-}
-
 export function moduleNameExists(moduleName) {
   if (!moduleName || typeof moduleName !== 'string') return false;
   const normalized = moduleName.trim().toLowerCase();
@@ -2213,8 +2126,6 @@ export function createModule(moduleName, moduleColor = '#455a64') {
   Object.keys(TRUTHTABLE).forEach(key => delete TRUTHTABLE[key]);
   Object.assign(TRUTHTABLE, newTruthTable);
 
-  notifyModuleUpdate();
-
   const viewportWidth = CANVAS_VIEW.canvasPixelWidth > 0
     ? CANVAS_VIEW.canvasPixelWidth
     : Math.max(window.innerWidth - 300, 400);
@@ -2240,7 +2151,6 @@ export function createModule(moduleName, moduleColor = '#455a64') {
   addModuleInstance(normalizedName, spawnX, spawnY);
   
   notifyStateChanged();
-  refreshCanvas();
   return normalizedName;
 }
 
@@ -2383,10 +2293,6 @@ export function updateCustomModule(oldModuleName, newModuleName, moduleColor = '
     Object.assign(TRUTHTABLE, reorderedTruthTable);
   }
 
-  notifyModuleUpdate();
-  notifyTabUpdate();
-  notifyViewUpdate();
-  refreshCanvas();
   notifyStateChanged();
 
   return {
@@ -2448,10 +2354,6 @@ export function deleteCustomModuleEverywhere(moduleName) {
   }
 
   syncWiresToModules();
-  notifyModuleUpdate();
-  notifyTabUpdate();
-  notifyViewUpdate();
-  refreshCanvas();
   notifyStateChanged();
 
   return true;
@@ -2502,7 +2404,6 @@ export function deleteModuleAndConnections(keyToDelete) {
 
   markEditTabAsModified();
 
-  refreshCanvas();
 }
 
 //  loop control
@@ -2530,7 +2431,6 @@ export function stopSimulationLoop() {
 export function stepSimulation() {
   try {
     simulate();
-    updateSelectedModuleInfo();
   } catch (err) {
     console.error("Simulation step failed:", err);
   }
@@ -2553,8 +2453,6 @@ function simulationLoop() {
 
   try {
     simulate();
-    refreshCanvas();
-    updateSelectedModuleInfo();
   } catch (err) {
     console.error("Simulation step failed:", err);
   }

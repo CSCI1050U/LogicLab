@@ -95,14 +95,13 @@
 </template>
 
 <script>
-import { TRUTHTABLE, CATEGORY_ORDER, registerModuleUpdateCallback, CANVAS_VIEW, createEditTab, deleteCustomModuleEverywhere } from "../sim.js";
+import { TRUTHTABLE, CATEGORY_ORDER, CANVAS_VIEW, createEditTab, deleteCustomModuleEverywhere } from "../sim.js";
 
 export default {
   name: "Modules",
   emits: ['notify'],
   data() {
     return { 
-      moduleSvgs: { ...TRUTHTABLE },
       isCollapsed: false,
       selectedCategory: "All",
       scrollOffset: 0,
@@ -112,6 +111,18 @@ export default {
     };
   },
   computed: {
+    /*
+     * The registry itself, not a copy of it. It is reactive, so creating or
+     * deleting a component redraws the palette without being told to.
+     */
+    moduleSvgs() {
+      return TRUTHTABLE;
+    },
+
+    moduleCount() {
+      return Object.keys(TRUTHTABLE).length;
+    },
+
     availableCategories() {
       // Taken from the components themselves, so registering one with a new
       // category gives it a tab without editing this list.
@@ -168,8 +179,16 @@ export default {
       return this.filteredModulesArray.slice(this.scrollOffset, this.scrollOffset + this.maxVisibleModules);
     }
   },
+  watch: {
+    // A component appearing or disappearing shifts the palette, so go back
+    // to the start of it and close any open menu.
+    moduleCount() {
+      this.scrollOffset = 0;
+      this.activeModuleMenu = null;
+      this.$nextTick(() => this.updateVisibleModules());
+    }
+  },
   mounted() {
-    registerModuleUpdateCallback(() => this.refreshModules());
     document.addEventListener("click", this.closeModuleMenu);
     window.addEventListener("resize", this.updateVisibleModules);
     this.$nextTick(() => {
@@ -231,14 +250,6 @@ export default {
       }
     },
     
-    refreshModules() {
-      this.moduleSvgs = { ...TRUTHTABLE };
-      this.scrollOffset = 0;
-      this.activeModuleMenu = null;
-      this.$nextTick(() => {
-        this.updateVisibleModules();
-      });
-    },
 
     updateVisibleModules() {
       const grid = this.$el?.querySelector('.modules-grid');

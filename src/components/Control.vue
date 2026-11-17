@@ -92,15 +92,12 @@ import {
   stepSimulation,
   setSimulationSpeed,
   getSimulationState,
-  refreshCanvas,
   zoomIn,
   zoomOut,
   getZoomPercentage,
   canZoomIn,
   canZoomOut,
-  registerViewUpdateCallback,
   getAllTabs,
-  registerTabUpdateCallback
 } from '../sim.js';
 
 export default {
@@ -110,39 +107,30 @@ export default {
       currentSpeed: 2,
       isRunning: false,
       speedMultipliers: [0.25, 0.5, 1, 2, 4], // Speed multipliers: 0.25x, 0.5x, 1x, 2x, 4x
-      zoomUpdateTrigger: 0,
-      isEditTabActive: false
     };
   },
   computed: {
+    /*
+     * These read the view and the tabs straight from the engine. Both are
+     * reactive, so there is nothing to nudge: changing the zoom redraws the
+     * readout, and switching tabs redraws the save controls.
+     */
     zoomPercentage() {
-      this.zoomUpdateTrigger;
       return getZoomPercentage();
     },
     canZoomInCanvas() {
-      this.zoomUpdateTrigger;
       return canZoomIn();
     },
     canZoomOutCanvas() {
-      this.zoomUpdateTrigger;
       return canZoomOut();
+    },
+    isEditTabActive() {
+      return !!getAllTabs().find((tab) => tab.isActive)?.isEditTab;
     }
   },
   mounted() {
     setSimulationSpeed(this.currentSpeed);
     this.isRunning = getSimulationState();
-    registerViewUpdateCallback(() => {
-      this.zoomUpdateTrigger++;
-    });
-    registerTabUpdateCallback(() => {
-      this.updateActiveTabState();
-    });
-    this.updateActiveTabState();
-  },
-  watch: {
-    '$options.computed.zoomPercentage'() {
-      this.$forceUpdate();
-    }
   },
   methods: {
     togglePlayPause() {
@@ -168,7 +156,6 @@ export default {
         this.pauseSimulation();
       }
       stepSimulation();
-      refreshCanvas();
     },
 
     decreaseSpeed() {
@@ -191,17 +178,10 @@ export default {
 
     zoomInCanvas() {
       zoomIn();
-      this.zoomUpdateTrigger++;
     },
 
     zoomOutCanvas() {
       zoomOut();
-      this.zoomUpdateTrigger++;
-    },
-
-    updateActiveTabState() {
-      const activeTab = getAllTabs().find(tab => tab.isActive);
-      this.isEditTabActive = !!activeTab?.isEditTab;
     },
 
     showCreateModal() {
@@ -233,7 +213,6 @@ export default {
   min-width: 500px;
 }
 
-
 button {
   border: none;
   border-radius: 6px;
@@ -263,7 +242,6 @@ button:disabled:hover {
   transform: none;
 }
 
-
 .speed-control-btn {
   width: 32px;
   height: 32px;
@@ -281,7 +259,6 @@ button:disabled:hover {
   color: var(--ctrl-btn-hover-color);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
-
 
 .play-pause-btn {
   width: 48px;
@@ -307,7 +284,6 @@ button:disabled:hover {
   box-shadow: 0 4px 16px rgba(76, 175, 80, 0.3);
 }
 
-
 .step-btn {
   width: 40px;
   height: 32px;
@@ -325,7 +301,6 @@ button:disabled:hover {
   color: var(--ctrl-btn-hover-color);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
-
 
 .speed-display {
   min-width: 40px;

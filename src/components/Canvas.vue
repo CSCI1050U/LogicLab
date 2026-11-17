@@ -207,14 +207,12 @@ import {
   TRUTHTABLE, 
   addModuleInstance, 
   updateModulePosition, 
-  registerCanvasRefresh, 
   deleteModuleAndConnections,
   getAllTabs,
   createTab,
   switchTab,
   deleteTab,
   renameTab,
-  registerTabUpdateCallback,
   saveEditTab,
   markEditTabAsModified,
   CANVAS_VIEW,
@@ -223,7 +221,6 @@ import {
   addToPan,
   exportData,
   importData,
-  refreshCanvas,
   setZoomSmooth,
   snapToGrid,
   getModuleSize,
@@ -266,14 +263,12 @@ export default {
       SYSTEM,
       TRUTHTABLE,
       CANVAS_VIEW,
-      zoom: CANVAS_VIEW.zoom,
-      panX: CANVAS_VIEW.panX,
-      panY: CANVAS_VIEW.panY,
+
       activeKey: null,
       offset: { x: 0, y: 0 },
       wireState: createWireInteractionState(),
       isOverTrash: false,
-      tabs: [],
+
       renamingTab: null,
       newTabName: "",
       showDeleteConfirm: false,
@@ -285,6 +280,24 @@ export default {
     };
   },
   computed: {
+    /*
+     * Read straight from the engine rather than copied into this component
+     * and kept in step by hand. Both are reactive, so a change to either
+     * redraws whatever is showing it.
+     */
+    zoom() {
+      return CANVAS_VIEW.zoom;
+    },
+    panX() {
+      return CANVAS_VIEW.panX;
+    },
+    panY() {
+      return CANVAS_VIEW.panY;
+    },
+    tabs() {
+      return getAllTabs();
+    },
+
     gridSize() {
       return 25 * this.zoom;
     },
@@ -347,20 +360,7 @@ export default {
     },
   },
   mounted() {
-    this.updateCanvasView();
     this.measureCanvas();
-    
-    registerCanvasRefresh(() => {
-      this.SYSTEM = SYSTEM;
-      this.CANVAS_VIEW = CANVAS_VIEW;
-      this.updateCanvasView();
-    });
-
-    registerTabUpdateCallback(() => {
-      this.tabs = getAllTabs();
-    });
-
-    this.tabs = getAllTabs();
     
     window.addEventListener('keydown', this.handleKeydown);
     window.addEventListener('resize', this.measureCanvas);
@@ -379,11 +379,6 @@ export default {
       return getAllRenderedWires(this.wireState.hoveredWireId, this.wireState.hoverMousePos);
     },
 
-    updateCanvasView() {
-      this.zoom = CANVAS_VIEW.zoom;
-      this.panX = CANVAS_VIEW.panX;
-      this.panY = CANVAS_VIEW.panY;
-    },
 
     measureCanvas() {
       const el = this.$refs.canvas;
@@ -391,7 +386,6 @@ export default {
         CANVAS_VIEW.canvasPixelWidth = el.clientWidth;
         CANVAS_VIEW.canvasPixelHeight = el.clientHeight;
         clampPan();
-        this.updateCanvasView();
       }
     },
     
@@ -799,7 +793,6 @@ export default {
       addToPan(worldDeltaX, worldDeltaY);
       
       this.panStartPoint = { x: e.clientX, y: e.clientY };
-      this.updateCanvasView();
     },
 
     // TODO: sometimes mouseup doesn't fire if you release outside the window
@@ -830,7 +823,6 @@ export default {
       
       // Apply smooth zoom with mouse position as center
       setZoomSmooth(newZoom, screenX, screenY);
-      this.updateCanvasView();
     }
   }
 };

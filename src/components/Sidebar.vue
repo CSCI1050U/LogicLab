@@ -122,10 +122,8 @@ import {
   SYSTEM, 
   TRUTHTABLE,
   createModule, 
-  refreshCanvas, 
   updateCurrentNodes,
   createEditTab,
-  setSelectedModule,
   deleteModuleAndConnections,
   setModuleLabel,
   CLOCK_DEFAULT_HALF_PERIOD
@@ -186,29 +184,17 @@ export default {
     },
 
     displayModuleDetails(key) {
-      const module = SYSTEM[key];
-      this.selectedModule = module ? module : null;
+      // The node itself, not a copy of it. It is reactive, so what is shown
+      // here follows the component as the simulation changes it, and as the
+      // user relabels it.
       this.selectedKey = key;
-      
-      setSelectedModule(key, () => {
-        this.updateSelectedModuleInfo();
-      });
-      
-      this.$forceUpdate();
-    },
-
-    updateSelectedModuleInfo() {
-      if (this.selectedKey && SYSTEM[this.selectedKey]) {
-        this.selectedModule = SYSTEM[this.selectedKey];
-        this.$forceUpdate();
-      }
+      this.selectedModule = SYSTEM[key] || null;
     },
 
     toggleInputState() {
       if (this.selectedModule && this.selectedModule.Truth === "IN") {
         this.selectedModule.State = this.selectedModule.State === 1 ? 0 : 1;
         updateCurrentNodes(this.selectedKey, this.selectedModule.State);
-        refreshCanvas();
         this.$forceUpdate();
       }
     },
@@ -225,7 +211,6 @@ export default {
       // The count lives in the clock's own memory, which is InternalState.
       this.selectedModule.InternalState = null;
 
-      refreshCanvas();
       this.$forceUpdate();
     },
 
@@ -241,7 +226,6 @@ export default {
 
       deleteModuleAndConnections(this.selectedKey);
       this.closeSidebar();
-      refreshCanvas();
       this.$emit('notify', 'Module Deleted');
     },
 
@@ -321,7 +305,6 @@ export default {
     saveLabel() {
       if (this.selectedKey) {
         setModuleLabel(this.selectedKey, this.labelText.trim(), this.selectedLabelSide);
-        this.updateSelectedModuleInfo();
       }
       this.resetLabelModalState();
     },
@@ -333,7 +316,6 @@ export default {
     removeLabel() {
       if (this.selectedKey) {
         setModuleLabel(this.selectedKey, '');
-        this.updateSelectedModuleInfo();
       }
       this.resetLabelModalState();
     },

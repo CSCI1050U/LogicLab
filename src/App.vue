@@ -5,7 +5,7 @@ import Sidebar from './components/Sidebar.vue';
 import Control from './components/Control.vue';
 import Create from './components/Create.vue';
 import ToastNotification from './components/ToastNotification.vue';
-import { createModule, moduleNameExists, refreshCanvas, getActiveEditModuleData, updateCustomModule } from './sim.js';
+import { createModule, moduleNameExists, getActiveEditModuleData, updateCustomModule } from './sim.js';
 
 const DEFAULT_MODULE_COLOR = '#455a64';
 
@@ -122,7 +122,6 @@ export default {
 
       this.showCreateComponent = false;
       this.resetCreateModalState();
-      refreshCanvas();
       this.showToast('Module Created');
     },
     showToast(message) {
