@@ -1,7 +1,15 @@
-// some functions created with assistance from claude ai
+// Turning wires into something drawable.
+//
+// Routes are planned in world coordinates and only converted to screen
+// coordinates at the end. That keeps a wire's shape fixed as the canvas is
+// panned and zoomed: the route is a property of the circuit, not of where
+// the user happens to be looking.
 
-import { getActiveWires, getActiveSystem, TRUTHTABLE, CANVAS_VIEW } from './sim.js';
+import { getActiveWires, getActiveSystem, TRUTHTABLE, CANVAS_VIEW, getModuleSize } from './sim.js';
+import { planRoute, pathFromPoints, pointAt, totalLength, OBSTACLE_MARGIN } from './routing.js';
 
+/** Corner rounding, in world units. */
+const CORNER_RADIUS = 10;
 
 function getPortAnchorOffset(gate, truthTable) {
   return truthTable[gate.Truth]?.isWirePort ? 5 : 7;
@@ -13,10 +21,8 @@ function sourcePortValue(wire, system) {
 
   const state = srcGate.State;
   if (Array.isArray(state)) {
-    const portIndex = wire.source?.portIndex ?? 0;
-    return state[portIndex];
+    return state[wire.source?.portIndex ?? 0];
   }
-
   return state;
 }
 
@@ -32,233 +38,209 @@ function isSourcePortUnknown(wire, system) {
   return value !== 0 && value !== 1;
 }
 
+function portWorldPos(moduleKey, portIndex, side, system, truthTable) {
+  const gate = system[moduleKey];
+  if (!gate) return null;
 
-export function generateOrthogonalPath(x1, y1, x2, y2, midXOffset = 0, zoom = 1) {
-  let midX = (x1 + x2) / 2 + midXOffset;
-  const midY = (y1 + y2) / 2;
+  const ports = truthTable[gate.Truth]?.[side] || [];
+  const port = ports[portIndex];
+  if (!port) return null;
 
-  const minMidX = Math.min(x1, x2);
-  const maxMidX = Math.max(x1, x2);
-  midX = Math.max(minMidX, Math.min(maxMidX, midX));
-
-  const dy = y2 - y1;
-  const s = dy > 0 ? 1 : (dy < 0 ? -1 : 1);
-  const verticalDistance = Math.abs(dy);
-  const maxCornerRadius = 15 * zoom;
-  const verticalRadiusLimit = verticalDistance <= 1 ? 0 : Math.min(maxCornerRadius, verticalDistance / 2);
-  const startHorizontal = Math.abs(midX - x1);
-  const endHorizontal = Math.abs(x2 - midX);
-  const startRadius = Math.min(verticalRadiusLimit, startHorizontal);
-  const endRadius = Math.min(verticalRadiusLimit, endHorizontal);
-
-  const startDir = midX > x1 ? 1 : -1;
-  const endDir = x2 > midX ? 1 : -1;
-  const path = `M ${x1} ${y1} L ${midX - startDir * startRadius} ${y1} Q ${midX} ${y1} ${midX} ${y1 + s * startRadius} L ${midX} ${y2 - s * endRadius} Q ${midX} ${y2} ${midX + endDir * endRadius} ${y2} L ${x2} ${y2}`;
-
-  // Build segments for parametric point-along-path calculations
-  const segments = [
-    { type: 'H', x1: x1, y1: y1, x2: midX, y2: y1 },           // horizontal out
-    { type: 'V', x1: midX, y1: y1, x2: midX, y2: y2 },          // vertical
-    { type: 'H', x1: midX, y1: y2, x2: x2, y2: y2 }             // horizontal in
-  ];
-
-  return { path, midX, midY, segments };
+  const anchor = getPortAnchorOffset(gate, truthTable);
+  return {
+    x: gate.Position.x + port.x + anchor,
+    y: gate.Position.y + port.y + anchor,
+  };
 }
 
+export function getOutputPortWorldPos(moduleKey, portIndex, system, truthTable) {
+  return portWorldPos(moduleKey, portIndex, 'OUTPUT_PORTS', system, truthTable);
+}
+
+export function getInputPortWorldPos(moduleKey, portIndex, system, truthTable) {
+  return portWorldPos(moduleKey, portIndex, 'INPUT_PORTS', system, truthTable);
+}
+
+function toScreen(point, canvasView) {
+  return {
+    x: (point.x + canvasView.panX) * canvasView.zoom,
+    y: (point.y + canvasView.panY) * canvasView.zoom,
+  };
+}
 
 export function getOutputPortScreenPos(moduleKey, portIndex, system, truthTable, canvasView) {
-  const gate = system[moduleKey];
-  if (!gate) return null;
-  const outPorts = truthTable[gate.Truth]?.OUTPUT_PORTS || [];
-  const port = outPorts[portIndex];
-  if (!port) return null;
-  const anchorOffset = getPortAnchorOffset(gate, truthTable);
-
-  const gateScreenX = (gate.Position.x + canvasView.panX) * canvasView.zoom;
-  const gateScreenY = (gate.Position.y + canvasView.panY) * canvasView.zoom;
-  return {
-    x: gateScreenX + (port.x + anchorOffset) * canvasView.zoom,
-    y: gateScreenY + (port.y + anchorOffset) * canvasView.zoom
-  };
+  const world = getOutputPortWorldPos(moduleKey, portIndex, system, truthTable);
+  return world ? toScreen(world, canvasView) : null;
 }
-
 
 export function getInputPortScreenPos(moduleKey, portIndex, system, truthTable, canvasView) {
-  const gate = system[moduleKey];
-  if (!gate) return null;
-  const inPorts = truthTable[gate.Truth]?.INPUT_PORTS || [];
-  const port = inPorts[portIndex];
-  if (!port) return null;
-  const anchorOffset = getPortAnchorOffset(gate, truthTable);
-
-  const gateScreenX = (gate.Position.x + canvasView.panX) * canvasView.zoom;
-  const gateScreenY = (gate.Position.y + canvasView.panY) * canvasView.zoom;
-  return {
-    x: gateScreenX + (port.x + anchorOffset) * canvasView.zoom,
-    y: gateScreenY + (port.y + anchorOffset) * canvasView.zoom
-  };
+  const world = getInputPortWorldPos(moduleKey, portIndex, system, truthTable);
+  return world ? toScreen(world, canvasView) : null;
 }
 
+/**
+ * The components a wire should route around, in world coordinates.
+ *
+ * Wire ports are junctions sitting on wires rather than things in the way,
+ * so they are not obstacles.
+ */
+export function collectObstacles(system, truthTable) {
+  const rects = [];
 
-function totalSegmentLength(segments) {
-  let total = 0;
-  for (const seg of segments) {
-    if (seg.type === 'H') {
-      total += Math.abs(seg.x2 - seg.x1);
-    } else {
-      total += Math.abs(seg.y2 - seg.y1);
-    }
+  for (const [key, gate] of Object.entries(system)) {
+    const definition = truthTable[gate.Truth];
+    if (!definition || definition.isWirePort) continue;
+
+    const size = getModuleSize(definition);
+    rects.push({
+      key,
+      x: gate.Position.x,
+      y: gate.Position.y,
+      width: size.width,
+      height: size.height,
+    });
   }
-  return total;
+
+  return rects;
 }
 
-
-export function pointAlongSegments(segments, t) {
-  const total = totalSegmentLength(segments);
-  if (total === 0) {
-    return { x: segments[0]?.x1 || 0, y: segments[0]?.y1 || 0 };
-  }
-
-  let targetDist = t * total;
-  for (const seg of segments) {
-    const len = seg.type === 'H' ? Math.abs(seg.x2 - seg.x1) : Math.abs(seg.y2 - seg.y1);
-    if (targetDist <= len) {
-      const frac = len === 0 ? 0 : targetDist / len;
-      return {
-        x: seg.x1 + (seg.x2 - seg.x1) * frac,
-        y: seg.y1 + (seg.y2 - seg.y1) * frac
-      };
-    }
-    targetDist -= len;
-  }
-
-  const last = segments[segments.length - 1];
-  return { x: last.x2, y: last.y2 };
-}
-
-
-export function computeCursorDot(segments, mouseX, mouseY, midX, midY, minDistance = 20) {
-  const total = totalSegmentLength(segments);
+/**
+ * Find the point on a wire nearest the pointer, for the branch dot.
+ *
+ * Returns null when the pointer is too far away, or too near one of the
+ * controls the dot would otherwise sit on top of.
+ */
+export function computeCursorDot(screenPoints, mouseX, mouseY, midX, midY, minDistance = 20) {
+  const total = totalLength(screenPoints);
   if (total < minDistance * 2) return null;
 
-  // Find the nearest point on the wire to the mouse cursor
   let bestT = 0;
-  let bestDist = Infinity;
+  let bestDistance = Infinity;
   const steps = 200;
+
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    const pt = pointAlongSegments(segments, t);
-    const dx = pt.x - mouseX;
-    const dy = pt.y - mouseY;
-    const dist = dx * dx + dy * dy;
-    if (dist < bestDist) {
-      bestDist = dist;
+    const point = pointAt(screenPoints, t);
+    const distance = (point.x - mouseX) ** 2 + (point.y - mouseY) ** 2;
+    if (distance < bestDistance) {
+      bestDistance = distance;
       bestT = t;
     }
   }
 
-  const snapPoint = pointAlongSegments(segments, bestT);
+  if (Math.sqrt(bestDistance) > 30) return null;
 
-  // Don't show if mouse is too far from the wire (> 30px)
-  if (Math.sqrt(bestDist) > 30) return null;
+  const snap = pointAt(screenPoints, bestT);
+  if (Math.hypot(snap.x - midX, snap.y - midY) < minDistance) return null;
 
-  // Don't show if too close to midpoint control
-  const dxMid = snapPoint.x - midX;
-  const dyMid = snapPoint.y - midY;
-  if (Math.sqrt(dxMid * dxMid + dyMid * dyMid) < minDistance) return null;
+  const margin = minDistance / total;
+  if (bestT < margin || bestT > 1 - margin) return null;
 
-
-  const marginT = minDistance / total;
-  if (bestT < marginT || bestT > 1 - marginT) return null;
-
-  return { x: snapPoint.x, y: snapPoint.y, t: bestT };
+  return { x: snap.x, y: snap.y, t: bestT };
 }
 
+export function computeRenderedWire(wire, system, truthTable, canvasView, isHovered = false, mousePos = null, obstacles = null) {
+  const start = getOutputPortWorldPos(wire.source.moduleKey, wire.source.portIndex, system, truthTable);
+  const end = getInputPortWorldPos(wire.target.moduleKey, wire.target.portIndex, system, truthTable);
+  if (!start || !end) return null;
 
-export function computeRenderedWire(wire, system, truthTable, canvasView, isHovered = false, mousePos = null) {
-  const srcPos = getOutputPortScreenPos(wire.source.moduleKey, wire.source.portIndex, system, truthTable, canvasView);
-  const tgtPos = getInputPortScreenPos(wire.target.moduleKey, wire.target.portIndex, system, truthTable, canvasView);
-  if (!srcPos || !tgtPos) return null;
+  // A wire always touches the components at its own ends, so those two are
+  // never obstacles for it.
+  const all = obstacles || collectObstacles(system, truthTable);
+  const inTheWay = all.filter(
+    (rect) => rect.key !== wire.source.moduleKey && rect.key !== wire.target.moduleKey
+  );
 
-  // State only -- the colour for it lives in CSS (.wire-path and friends).
-  const active = isSourcePortActive(wire, system);
-  const unknown = isSourcePortUnknown(wire, system);
+  const route = planRoute(start, end, {
+    obstacles: inTheWay,
+    midXOffset: wire.midXOffset || 0,
+  });
 
-  const result = generateOrthogonalPath(srcPos.x, srcPos.y, tgtPos.x, tgtPos.y, (wire.midXOffset || 0) * canvasView.zoom, canvasView.zoom);
+  const screenPoints = route.points.map((point) => toScreen(point, canvasView));
+  const mid = toScreen({ x: route.midX, y: route.midY }, canvasView);
 
-  // Compute cursor-following branch dot
-  let cursorDot = null;
-  if (isHovered && mousePos) {
-    cursorDot = computeCursorDot(result.segments, mousePos.x, mousePos.y, result.midX, result.midY);
-  }
+  const cursorDot = isHovered && mousePos
+    ? computeCursorDot(screenPoints, mousePos.x, mousePos.y, mid.x, mid.y)
+    : null;
 
   return {
     wireId: wire.id,
-    path: result.path,
-    active,
-    unknown,
-    midX: result.midX,
-    midY: result.midY,
-    segments: result.segments,
+    // State only -- the colour for it lives in CSS (.wire-path and friends).
+    active: isSourcePortActive(wire, system),
+    unknown: isSourcePortUnknown(wire, system),
+    path: pathFromPoints(screenPoints, CORNER_RADIUS * canvasView.zoom),
+    midX: mid.x,
+    midY: mid.y,
+    screenPoints,
+    worldPoints: route.points,
     cursorDot,
     source: wire.source,
-    target: wire.target
+    target: wire.target,
   };
 }
 
 export function getAllRenderedWires(hoveredWireId = null, mousePos = null) {
   const wires = getActiveWires();
   const system = getActiveSystem();
-  const truthTable = TRUTHTABLE;
-  const canvasView = CANVAS_VIEW;
+
+  // Gathered once rather than per wire: every wire routes around the same
+  // set of components.
+  const obstacles = collectObstacles(system, TRUTHTABLE);
 
   const rendered = [];
   for (const wire of Object.values(wires)) {
     const isHovered = wire.id === hoveredWireId;
-    const rw = computeRenderedWire(wire, system, truthTable, canvasView, isHovered, isHovered ? mousePos : null);
-    if (rw) {
-      rendered.push(rw);
-    }
+    const result = computeRenderedWire(
+      wire, system, TRUTHTABLE, CANVAS_VIEW, isHovered, isHovered ? mousePos : null, obstacles
+    );
+    if (result) rendered.push(result);
   }
   return rendered;
 }
 
-
+/** How far along a wire a screen point falls, as a fraction of its length. */
 export function findNearestT(wireId, screenX, screenY) {
-  const wires = getActiveWires();
-  const wire = wires[wireId];
+  const wire = getActiveWires()[wireId];
   if (!wire) return 0.5;
 
-  const system = getActiveSystem();
-  const truthTable = TRUTHTABLE;
-  const canvasView = CANVAS_VIEW;
-
-  const rendered = computeRenderedWire(wire, system, truthTable, canvasView, false);
+  const rendered = computeRenderedWire(wire, getActiveSystem(), TRUTHTABLE, CANVAS_VIEW, false);
   if (!rendered) return 0.5;
 
-  const total = totalSegmentLength(rendered.segments);
+  const total = totalLength(rendered.screenPoints);
   if (total === 0) return 0.5;
 
-  // Sample along the wire to find the closest point
   let bestT = 0.5;
-  let bestDist = Infinity;
+  let bestDistance = Infinity;
   const steps = 100;
+
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    const pt = pointAlongSegments(rendered.segments, t);
-    const dx = pt.x - screenX;
-    const dy = pt.y - screenY;
-    const dist = dx * dx + dy * dy;
-    if (dist < bestDist) {
-      bestDist = dist;
+    const point = pointAt(rendered.screenPoints, t);
+    const distance = (point.x - screenX) ** 2 + (point.y - screenY) ** 2;
+    if (distance < bestDistance) {
+      bestDistance = distance;
       bestT = t;
     }
   }
+
   return bestT;
 }
 
-
+/**
+ * The dashed line that follows the pointer while a wire is being drawn.
+ *
+ * Nothing is routed around yet: until the wire is dropped there is no
+ * target, and a preview that jumped between channels as the pointer moved
+ * would be harder to aim with, not easier.
+ */
 export function getPreviewPath(startX, startY, endX, endY, midXOffset = 0) {
-  const result = generateOrthogonalPath(startX, startY, endX, endY, midXOffset, CANVAS_VIEW.zoom);
-  return result.path;
+  const toWorld = (x, y) => ({
+    x: x / CANVAS_VIEW.zoom - CANVAS_VIEW.panX,
+    y: y / CANVAS_VIEW.zoom - CANVAS_VIEW.panY,
+  });
+
+  const route = planRoute(toWorld(startX, startY), toWorld(endX, endY), { midXOffset });
+  const screenPoints = route.points.map((point) => toScreen(point, CANVAS_VIEW));
+
+  return pathFromPoints(screenPoints, CORNER_RADIUS * CANVAS_VIEW.zoom);
 }

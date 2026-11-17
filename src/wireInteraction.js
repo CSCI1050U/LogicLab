@@ -17,10 +17,12 @@ import {
 } from './sim.js';
 import { 
   getOutputPortScreenPos, 
+  getOutputPortWorldPos,
+  getInputPortWorldPos,
   getPreviewPath,
-  computeRenderedWire,
-  pointAlongSegments
+  computeRenderedWire
 } from './wireRenderer.js';
+import { pointAt } from './routing.js';
 
 
 export function createWireInteractionState() {
@@ -54,12 +56,11 @@ export function startBranchDrag(state, parentWireId, branchT, event, canvasEl) {
   
   const rendered = computeRenderedWire(wire, system, truthTable, canvasView, false);
   if (!rendered) return null;
-  const branchPoint = pointAlongSegments(rendered.segments, branchT);
-  
-  const worldX = branchPoint.x / canvasView.zoom - canvasView.panX;
-  const worldY = branchPoint.y / canvasView.zoom - canvasView.panY;
-  
-  const wpKey = createWirePortAtWorld(worldX, worldY);
+  // Routes are planned in world coordinates, so the branch point is already
+  // in the space createWirePortAtWorld expects.
+  const branchPoint = pointAt(rendered.worldPoints, branchT);
+
+  const wpKey = createWirePortAtWorld(branchPoint.x, branchPoint.y);
   if (!wpKey) return null;
   
   const origSource = wire.source;
@@ -213,6 +214,28 @@ export function getPreviewWirePath(state) {
 
 
 export function startMidpointDrag(state, wireId, event) {
+  const wire = getWireById(wireId);
+
+  // A wire with no offset is being routed automatically, and its corner may
+  // sit well away from the halfway point. Taking hold of it records where it
+  // actually is, so the first pixel of the drag moves it from there instead
+  // of snapping it back to the middle.
+  if (wire && !wire.midXOffset) {
+    const rendered = computeRenderedWire(wire, getActiveSystem(), TRUTHTABLE, CANVAS_VIEW, false);
+    const start = getOutputPortWorldPos(wire.source.moduleKey, wire.source.portIndex, getActiveSystem(), TRUTHTABLE);
+    const end = getInputPortWorldPos(wire.target.moduleKey, wire.target.portIndex, getActiveSystem(), TRUTHTABLE);
+
+    if (rendered && start && end) {
+      const halfway = (start.x + end.x) / 2;
+      const currentMidX = rendered.worldPoints[1]?.x ?? halfway;
+      const offset = currentMidX - halfway;
+      if (offset) {
+        wire.midXOffset = offset;
+        updateWireMidXOffset(wireId, offset);
+      }
+    }
+  }
+
   state.draggingMidpoint = {
     wireId,
     startX: event.clientX,
