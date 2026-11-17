@@ -166,6 +166,27 @@ wire thickness, the branch dot, the grab area around a wire -- so they stay
 the same size on screen however far the canvas is zoomed. Everything else
 scales, as it should.
 
+## Moving a Wire
+
+A wire takes one of two shapes, decided by where its ends are and what is
+between them:
+
+- **Direct**: out of the output, across, in to the input. Dragging its
+  corner moves the run across, sideways.
+- **Around**: out of the output, along a clear channel, and in to the input
+  from the front. This is the shape a feedback loop makes, and the shape any
+  wire takes when something spans the whole gap. Dragging it moves the
+  channel, up and down.
+
+Each shape has exactly one thing to move, and the canvas drags it the way
+that shape allows. A wire is no harder to place because of the direction it
+runs.
+
+An offset belonging to the other shape is ignored. A wire positioned by hand
+while it ran forwards says nothing about where it belongs once a component
+has moved and it now doubles back, so it is routed automatically again
+rather than flung somewhere arbitrary.
+
 ## Simulation Timing
 
 One simulation step is one gate delay. A gate reads its inputs and updates its
@@ -294,5 +315,8 @@ These are the failures that hide: a component that stops following the
 pointer, a port that stops accepting a wire, a control that stops
 appearing. None of it shows up in a screenshot, and none of it is
 reachable from the engine tests.
+
+`npm run check -- --circuit latch` runs the same checks on a feedback loop,
+where the wires double back.
 
 Both need a `chromium` on the path.

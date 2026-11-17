@@ -208,6 +208,48 @@ async function run() {
     }
   }
 
+  // --- a wire that has to double back ---
+  //
+  // The shape a feedback loop makes. It used to collapse back across its
+  // own gate the moment it was touched, because the only adjustment on
+  // offer moved it sideways, which is the one direction this shape cannot
+  // go.
+  const backward = [...d.querySelectorAll('.wire-path')].find(
+    (x) => (x.getAttribute('d').match(/Q/g) || []).length >= 4
+  );
+
+  if (!backward) {
+    results.push('SKIP  dragging a wire that doubles back   [no such wire in this circuit]');
+  } else {
+    const group = backward.closest('.wire-group');
+    const strip2 = [...group.querySelectorAll('path')].find((x) => x.getAttribute('stroke') === 'transparent');
+    const leadsForward = (path) => {
+      const n = path.getAttribute('d').match(/-?[\\d.]+/g).map(Number);
+      return n[2] > n[0];
+    };
+    check('a wire that doubles back leaves its output forwards', leadsForward(backward));
+
+    const sBox = strip2.getBoundingClientRect();
+    const hp = { x: sBox.left + sBox.width / 2, y: sBox.top + sBox.height / 2 };
+    strip2.dispatchEvent(new w.MouseEvent('mouseenter', { bubbles: true, clientX: hp.x, clientY: hp.y }));
+    strip2.dispatchEvent(new w.MouseEvent('mousemove', { bubbles: true, clientX: hp.x, clientY: hp.y }));
+    await wait(300);
+
+    const handle = group.querySelector('.midpoint-control, .midpoint-hit-area');
+    if (handle) {
+      const was = backward.getAttribute('d');
+      const hc = centre(handle);
+      handle.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, clientX: hc.x, clientY: hc.y }));
+      w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: hc.x, clientY: hc.y + 35 }));
+      w.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: hc.x, clientY: hc.y + 35 }));
+      await wait(300);
+
+      const now = group.querySelector('.wire-path').getAttribute('d');
+      check('dragging it up or down moves it', was !== now);
+      check('and it still leaves its output forwards', leadsForward(group.querySelector('.wire-path')));
+    }
+  }
+
   // --- deleting ---
   nodes()[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
   await wait(200);
@@ -227,7 +269,7 @@ run().catch((e) => { results.push('FAIL  the checks themselves threw   [' + e.me
 function driverPage(circuitJson) {
   return `<!doctype html><meta charset=utf-8><title>visual check</title>
 <style>html,body{margin:0;height:100%}iframe{width:${width}px;height:${height}px;border:0;display:block}</style>
-<pre id=results>running</pre>
+<pre id=results${interact ? '' : ' hidden'}>running</pre>
 <iframe id=app></iframe>
 <script>
 try {
@@ -370,11 +412,17 @@ const page = await new Promise((done) => {
 });
 
 server.close();
+
+// Take the picture out of the browser's directory before clearing up, or
+// there is nothing left to copy.
+const shotTaken = existsSync(staging);
+if (shotTaken) cpSync(staging, outPath);
+
 rmSync(work, { recursive: true, force: true });
 rmSync(dirname(staging), { recursive: true, force: true });
 
 if (interact) {
-  const match = /<pre id="results">([\s\S]*?)<\/pre>/.exec(page);
+  const match = /<pre id="results"[^>]*>([\s\S]*?)<\/pre>/.exec(page);
   const lines = match ? match[1].split('\n').map((l) => l.trim()).filter(Boolean) : [];
 
   if (!lines.length || lines[0] === 'running') {
@@ -386,11 +434,14 @@ if (interact) {
   lines.forEach((line) => console.log('  ' + decode(line)));
 
   const failed = lines.filter((l) => l.startsWith('FAIL')).length;
-  console.log(`\n  ${lines.length - failed} passed, ${failed} failed`);
+  const skipped = lines.filter((l) => l.startsWith('SKIP')).length;
+  console.log(`\n  ${lines.length - failed - skipped} passed, ${failed} failed${skipped ? `, ${skipped} skipped` : ''}`);
   process.exit(failed ? 1 : 0);
 }
 
-if (existsSync(staging)) {
-  cpSync(staging, outPath);
+if (shotTaken) {
   console.log(`${circuitName} circuit, zoom ${zoomClicks >= 0 ? '+' : ''}${zoomClicks}, ${dark ? 'dark' : 'light'} -> ${outPath}`);
+} else {
+  console.error('The browser did not produce an image.');
+  process.exit(1);
 }

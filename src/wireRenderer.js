@@ -143,7 +143,7 @@ export function computeCursorDot(points, pointerX, pointerY, midX, midY) {
   return { x: snap.x, y: snap.y, t: bestT };
 }
 
-export function computeRenderedWire(wire, system, truthTable, isHovered = false, pointerPos = null, obstacles = null) {
+export function computeRenderedWire(wire, system, truthTable, isHovered = false, pointerPos = null, obstacles = null, takenChannels = []) {
   const start = getOutputPortWorldPos(wire.source.moduleKey, wire.source.portIndex, system, truthTable);
   const end = getInputPortWorldPos(wire.target.moduleKey, wire.target.portIndex, system, truthTable);
   if (!start || !end) return null;
@@ -158,6 +158,8 @@ export function computeRenderedWire(wire, system, truthTable, isHovered = false,
   const route = planRoute(start, end, {
     obstacles: inTheWay,
     midXOffset: wire.midXOffset || 0,
+    channelOffset: wire.channelOffset || 0,
+    takenChannels,
   });
 
   // The pointer arrives in screen coordinates; everything else here is in
@@ -176,6 +178,9 @@ export function computeRenderedWire(wire, system, truthTable, isHovered = false,
     path: pathFromPoints(route.points, CORNER_RADIUS),
     midX: route.midX,
     midY: route.midY,
+    // Which way this wire can be dragged, so the canvas moves it the way
+    // its shape allows rather than always sideways.
+    axis: route.axis,
     points: route.points,
     cursorDot,
     source: wire.source,
@@ -191,13 +196,20 @@ export function getAllRenderedWires(hoveredWireId = null, pointerPos = null) {
   // set of components.
   const obstacles = collectObstacles(system, TRUTHTABLE);
 
+  // Channels already in use, so a wire that has to double back does not end
+  // up drawn along one that already does.
+  const takenChannels = [];
+
   const rendered = [];
   for (const wire of Object.values(wires)) {
     const isHovered = wire.id === hoveredWireId;
     const result = computeRenderedWire(
-      wire, system, TRUTHTABLE, isHovered, isHovered ? pointerPos : null, obstacles
+      wire, system, TRUTHTABLE, isHovered, isHovered ? pointerPos : null, obstacles, takenChannels
     );
-    if (result) rendered.push(result);
+    if (!result) continue;
+
+    if (result.axis === 'y') takenChannels.push(result.midY);
+    rendered.push(result);
   }
   return rendered;
 }

@@ -144,6 +144,113 @@ describe('a wire the user has positioned', () => {
   });
 });
 
+describe('adjusting a wire by hand', () => {
+  // A feedback wire: the target is behind the source.
+  const start = { x: 200, y: 50 };
+  const end = { x: 40, y: 120 };
+
+  test('a wire that doubles back still leaves the output forwards after a nudge', () => {
+    const route = planRoute(start, end, { midXOffset: 20 });
+
+    assertOrthogonal(route.points);
+    assert.ok(
+      route.points[1].x > start.x,
+      `nudging a feedback wire must not send it back across its own gate (went to x=${route.points[1].x})`
+    );
+  });
+
+  test('each shape says which way it can be adjusted', () => {
+    const forward = planRoute({ x: 0, y: 0 }, { x: 200, y: 80 });
+    assert.equal(forward.axis, 'x', 'a direct wire is adjusted sideways');
+
+    const around = planRoute(start, end);
+    assert.equal(around.axis, 'y', 'a wire that goes around is adjusted up and down');
+  });
+
+  test('a wire that goes around is adjusted along its channel', () => {
+    const plain = planRoute(start, end);
+    const nudged = planRoute(start, end, { channelOffset: 35 });
+
+    assertOrthogonal(nudged.points);
+    assert.equal(
+      nudged.midY,
+      plain.midY + 35,
+      'the long run should move by exactly what the user dragged'
+    );
+    assert.equal(nudged.placedByHand, true);
+  });
+
+  test('an offset for the wrong shape is ignored rather than obeyed', () => {
+    // The wire used to run forwards and was positioned by hand; then a
+    // component moved and now it doubles back. The old sideways offset
+    // means nothing to the new shape.
+    const plain = planRoute(start, end);
+    const stale = planRoute(start, end, { midXOffset: 60 });
+
+    assert.deepEqual(
+      stale.points.map((p) => [p.x, p.y]),
+      plain.points.map((p) => [p.x, p.y]),
+      'a stale offset should leave the automatic route alone'
+    );
+  });
+});
+
+describe('a forward wire forced to go around', () => {
+  // Something spans the whole gap, so the wire has room ahead of it but no
+  // way through: it goes over or under instead.
+  const start = { x: 0, y: 0 };
+  const end = { x: 220, y: 120 };
+  const wall = [rect(90, -40, 40, 200)];
+
+  test('it is adjusted along its channel, not sideways', () => {
+    const route = planRoute(start, end, { obstacles: wall });
+    assert.equal(route.axis, 'y', 'this wire ended up going around');
+
+    const moved = planRoute(start, end, { obstacles: wall, channelOffset: 40 });
+    assert.notDeepEqual(
+      moved.points.map((p) => [p.x, p.y]),
+      route.points.map((p) => [p.x, p.y]),
+      'dragging it must actually move it, not leave a control that does nothing'
+    );
+    assert.equal(moved.midY, (start.y + end.y) / 2 + 40);
+  });
+
+  test('it still leaves the output forwards after being moved', () => {
+    const moved = planRoute(start, end, { obstacles: wall, channelOffset: 40 });
+    assertOrthogonal(moved.points);
+    assert.ok(moved.points[1].x > start.x);
+  });
+});
+
+describe('wires that would share a channel', () => {
+  test('two wires doubling back through the same gap are kept apart', () => {
+    // Both feedback wires of a latch: same region, opposite directions.
+    const first = planRoute({ x: 200, y: 40 }, { x: 40, y: 140 });
+    const second = planRoute({ x: 200, y: 140 }, { x: 40, y: 40 }, {
+      takenChannels: [first.midY],
+    });
+
+    assert.notEqual(
+      second.midY,
+      first.midY,
+      'the second wire should not run along the first one'
+    );
+    assert.ok(
+      Math.abs(second.midY - first.midY) >= 10,
+      `they should be far enough apart to read as two wires (${first.midY} and ${second.midY})`
+    );
+  });
+
+  test('a clear channel is still preferred when nothing is in it', () => {
+    const alone = planRoute({ x: 200, y: 40 }, { x: 40, y: 140 });
+    const elsewhere = planRoute({ x: 200, y: 40 }, { x: 40, y: 140 }, {
+      takenChannels: [5000],
+    });
+
+    assert.equal(alone.midY, elsewhere.midY, 'a distant wire should not push this one around');
+  });
+});
+
 describe('turning a route into a path', () => {
   test('starts and ends where the route does', () => {
     const points = [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 40 }, { x: 90, y: 40 }];

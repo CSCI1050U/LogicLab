@@ -18,6 +18,13 @@ export const PORT_LEAD = 12;
 /** Clearance kept between a wire and a component it is routing around. */
 export const OBSTACLE_MARGIN = 10;
 
+/**
+ * How far apart two wires are kept when they would otherwise run along the
+ * same channel. Two wires drawn on top of each other read as one wire, and
+ * a latch is two wires doubling back through the same gap.
+ */
+export const CHANNEL_SPACING = 14;
+
 /** Does an axis-aligned segment pass through a rectangle? */
 export function segmentHitsRect(ax, ay, bx, by, rect) {
   const loX = Math.min(ax, bx);
@@ -49,6 +56,31 @@ function clamp(value, low, high) {
   return Math.max(low, Math.min(high, value));
 }
 
+/** Out of the source, across, and in to the target. */
+function directPoints(start, end, midX) {
+  return [
+    { x: start.x, y: start.y },
+    { x: midX, y: start.y },
+    { x: midX, y: end.y },
+    { x: end.x, y: end.y },
+  ];
+}
+
+/** Out of the source, along a clear channel, and in to the target. */
+function aroundPoints(start, end, channelY) {
+  const outX = start.x + PORT_LEAD;
+  const inX = end.x - PORT_LEAD;
+
+  return [
+    { x: start.x, y: start.y },
+    { x: outX, y: start.y },
+    { x: outX, y: channelY },
+    { x: inX, y: channelY },
+    { x: inX, y: end.y },
+    { x: end.x, y: end.y },
+  ];
+}
+
 /** Distinct candidates, nearest the preferred value first. */
 function ranked(candidates, preferred) {
   return [...new Set(candidates.map((v) => Math.round(v)))]
@@ -64,30 +96,32 @@ function ranked(candidates, preferred) {
  * is also the fallback when something sits across the whole gap between two
  * ports, where no single vertical run can get past.
  */
-function planAround(start, end, obstacles) {
+function planAround(start, end, obstacles, taken = []) {
   const outX = start.x + PORT_LEAD;
   const inX = end.x - PORT_LEAD;
 
-  const candidates = [(start.y + end.y) / 2];
+  const preferred = (start.y + end.y) / 2;
+  const candidates = [preferred];
+
   for (const rect of obstacles) {
     candidates.push(rect.y - OBSTACLE_MARGIN);
     candidates.push(rect.y + rect.height + OBSTACLE_MARGIN);
   }
 
-  const preferred = (start.y + end.y) / 2;
+  // Somewhere to go when the obvious channel is already in use.
+  for (const y of taken) {
+    candidates.push(y - CHANNEL_SPACING);
+    candidates.push(y + CHANNEL_SPACING);
+  }
+
+  const crowding = (y) => taken.filter((other) => Math.abs(other - y) < CHANNEL_SPACING).length;
 
   let best = null;
   for (const candidate of ranked(candidates, preferred)) {
-    const points = [
-      { x: start.x, y: start.y },
-      { x: outX, y: start.y },
-      { x: outX, y: candidate },
-      { x: inX, y: candidate },
-      { x: inX, y: end.y },
-      { x: end.x, y: end.y },
-    ];
-
-    const score = countCollisions(points, obstacles);
+    const points = aroundPoints(start, end, candidate);
+    // Passing through a component is much worse than sharing a channel, so
+    // clearing the way wins over staying tidy.
+    const score = countCollisions(points, obstacles) * 10 + crowding(candidate);
     if (best === null || score < best.score) {
       best = { points, score, channelY: candidate };
       if (score === 0) break;
@@ -98,6 +132,9 @@ function planAround(start, end, obstacles) {
     points: best.points,
     midX: (outX + inX) / 2,
     midY: best.channelY,
+    // The long run across is what there is to move, so this shape is
+    // adjusted up and down.
+    axis: 'y',
   };
 }
 
@@ -108,7 +145,7 @@ function planAround(start, end, obstacles) {
  * components, preferring one near the halfway point so wires stay tidy and
  * predictable.
  */
-function planForward(start, end, obstacles, preferredMidX) {
+function planForward(start, end, obstacles, preferredMidX, takenChannels = []) {
   const lowX = start.x + PORT_LEAD;
   const highX = end.x - PORT_LEAD;
 
@@ -121,12 +158,7 @@ function planForward(start, end, obstacles, preferredMidX) {
   let best = null;
   for (const candidate of ranked(candidates, preferredMidX)) {
     const midX = clamp(candidate, lowX, highX);
-    const points = [
-      { x: start.x, y: start.y },
-      { x: midX, y: start.y },
-      { x: midX, y: end.y },
-      { x: end.x, y: end.y },
-    ];
+    const points = directPoints(start, end, midX);
 
     const score = countCollisions(points, obstacles);
     if (best === null || score < best.score) {
@@ -135,53 +167,79 @@ function planForward(start, end, obstacles, preferredMidX) {
     }
   }
 
-  if (best.score === 0) {
-    return { points: best.points, midX: best.midX, midY: (start.y + end.y) / 2 };
-  }
+  // The vertical run between the two ports is what there is to move, so
+  // this shape is adjusted sideways.
+  const direct = { points: best.points, midX: best.midX, midY: (start.y + end.y) / 2, axis: 'x' };
+  if (best.score === 0) return direct;
 
   // Something spans the whole gap, so no vertical run between the two ports
   // can clear it. Go over or under instead, and keep whichever is tidier.
-  const around = planAround(start, end, obstacles);
+  const around = planAround(start, end, obstacles, takenChannels);
   if (countCollisions(around.points, obstacles) < best.score) return around;
 
-  return { points: best.points, midX: best.midX, midY: (start.y + end.y) / 2 };
+  return direct;
 }
 
 /**
  * Plan a wire's shape.
  *
- * `midXOffset` is the user dragging the wire's corner sideways. Once they
- * have placed it, their choice is kept and nothing is routed around them:
- * a wire that moved on its own after being positioned by hand would be
- * worse than one that runs somewhere awkward.
+ * Two shapes, and each has exactly one thing about it the user can move:
+ *
+ *   direct  out, across, in -- the run across is moved sideways
+ *   around  out, along a channel, in -- the channel is moved up and down
+ *
+ * Which shape applies is decided by the geometry, not by the user, so a
+ * wire that has to double back is adjusted up and down and a wire with room
+ * ahead of it is adjusted sideways. The route says which axis it is, and
+ * the canvas drags it that way. A wire is no harder to place because of the
+ * direction it happens to run.
+ *
+ * An offset belonging to the other shape is ignored. A wire positioned by
+ * hand while it ran forwards says nothing about where it should sit once a
+ * component has moved and it now doubles back, and obeying the old number
+ * would fling it somewhere arbitrary.
  */
-export function planRoute(start, end, { obstacles = [], midXOffset = 0 } = {}) {
-  const halfway = (start.x + end.x) / 2;
+export function planRoute(start, end, { obstacles = [], midXOffset = 0, channelOffset = 0, takenChannels = [] } = {}) {
   const hasRoom = end.x - start.x >= PORT_LEAD * 2;
 
-  if (midXOffset) {
-    const midX = hasRoom
-      ? clamp(halfway + midXOffset, start.x + PORT_LEAD, end.x - PORT_LEAD)
-      : halfway + midXOffset;
-
+  // A wire running forwards that the user has placed stays exactly where
+  // they put it, obstacles and all. Moving it back would be worse than
+  // leaving it somewhere awkward.
+  if (hasRoom && midXOffset) {
+    const halfway = (start.x + end.x) / 2;
+    const midX = clamp(halfway + midXOffset, start.x + PORT_LEAD, end.x - PORT_LEAD);
     return {
-      points: [
-        { x: start.x, y: start.y },
-        { x: midX, y: start.y },
-        { x: midX, y: end.y },
-        { x: end.x, y: end.y },
-      ],
+      points: directPoints(start, end, midX),
       midX,
       midY: (start.y + end.y) / 2,
+      axis: 'x',
       placedByHand: true,
     };
   }
 
-  const route = hasRoom
-    ? planForward(start, end, obstacles, halfway)
-    : planAround(start, end, obstacles);
+  const auto = hasRoom
+    ? planForward(start, end, obstacles, (start.x + end.x) / 2, takenChannels)
+    : planAround(start, end, obstacles, takenChannels);
 
-  return { ...route, placedByHand: false };
+  // A wire going around is placed by moving its channel. This applies to
+  // any wire that ends up that shape, including one with room ahead of it
+  // that had to go over or under something, which is otherwise left with a
+  // control that does nothing.
+  if (auto.axis === 'y' && channelOffset) {
+    const channelY = (start.y + end.y) / 2 + channelOffset;
+    const outX = start.x + PORT_LEAD;
+    const inX = end.x - PORT_LEAD;
+
+    return {
+      points: aroundPoints(start, end, channelY),
+      midX: (outX + inX) / 2,
+      midY: channelY,
+      axis: 'y',
+      placedByHand: true,
+    };
+  }
+
+  return { ...auto, placedByHand: false };
 }
 
 /**

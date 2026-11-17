@@ -592,7 +592,8 @@ export function createWire(sourceKey, sourcePort, targetKey, targetPort) {
     id: wireId,
     source: { moduleKey: sourceKey, portIndex: sourcePort },
     target: { moduleKey: targetKey, portIndex: targetPort },
-    midXOffset: midXOffset
+    midXOffset: midXOffset,
+    channelOffset: 0
   };
   
   // Sync to module Inputs/Outputs for backward compatibility with simulation
@@ -664,11 +665,21 @@ export function deleteWiresForModule(moduleKey) {
   }
 }
 
-export function updateWireMidXOffset(wireId, offset) {
+/**
+ * Record where the user put a wire.
+ *
+ * Which offset it is depends on the wire's shape: a wire with room ahead of
+ * it is moved sideways, one that has to double back is moved up and down.
+ * The two are kept apart so that a wire changing shape, because something
+ * it connects has moved, does not inherit a number that meant something
+ * else.
+ */
+export function updateWireOffset(wireId, axis, offset) {
   const wires = getActiveWires();
-  if (wires[wireId]) {
-    wires[wireId].midXOffset = offset;
-  }
+  if (!wires[wireId]) return;
+
+  if (axis === 'y') wires[wireId].channelOffset = offset;
+  else wires[wireId].midXOffset = offset;
 }
 
 // Rebuild module Inputs/Outputs arrays from WIRES store
@@ -694,6 +705,7 @@ export function syncWiresToModules() {
       port: wire.target.portIndex,
       fromPort: wire.source.portIndex,
       midXOffset: wire.midXOffset || 0,
+      channelOffset: wire.channelOffset || 0,
       wireId: wireId
     });
     
@@ -739,7 +751,8 @@ export function migrateToWireModel(tabData) {
         id: wireId,
         source: { moduleKey: key, portIndex: sourcePort },
         target: { moduleKey: targetKey, portIndex: targetPort },
-        midXOffset: midXOffset
+        midXOffset: midXOffset,
+    channelOffset: 0
       };
     }
   }
@@ -2194,6 +2207,7 @@ function syncWiresToSystem(system, wires) {
       port: wire.target.portIndex,
       fromPort: wire.source.portIndex,
       midXOffset: wire.midXOffset || 0,
+      channelOffset: wire.channelOffset || 0,
       wireId: wireId
     });
 
