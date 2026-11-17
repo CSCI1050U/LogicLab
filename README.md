@@ -69,6 +69,8 @@ tests/
 	sequential.test.js         # Latches, feedback timing, the clock
 	flipflop.test.js           # Master-slave D flip-flop, clock divider
 	modules.test.js            # Custom modules, nesting, per-instance state
+	equivalence.test.js        # A module behaves like the circuit it came from
+	unknown.test.js            # Unknown signals and how they spread
 	persistence.test.js        # Settings survive save and reload
 ```
 
@@ -147,6 +149,35 @@ the feedback loop to settle, or the circuit never reaches a stable state. Each
 `CLOCK` therefore holds its value for a set number of steps, eight by default,
 which is enough for a master-slave D flip-flop built from NAND gates. Select a
 clock on the canvas to change its rate.
+
+A custom module takes as long to respond as the circuit inside it, because its
+contents are stepped one gate delay at a time just like gates on the canvas. A
+module is a drawn box around a circuit, not a shortcut past its delay. So a
+circuit built from deep modules needs more steps to settle than one built from
+bare gates, and a clock driving it may need its step count raised.
+
+## Unknown Signals
+
+A wire carries one of three things: a low signal, a high signal, or nothing
+known at all. A signal is unknown when nothing drives it. Unknown wires are
+drawn dashed and amber so they do not look like a deliberate 0.
+
+Two common causes:
+
+- An input port with no wire. A gate missing an input cannot say what its
+  output is, so it reports unknown instead of treating the empty port as 0.
+- A latch or flip-flop that has not been set or reset since the circuit
+  started. It has not been told what to hold, so it holds nothing.
+
+An unknown input does not always make the output unknown. A gate with a
+controlling input still gives a definite answer: an AND gate with one input
+low is low whatever the other input does. The output is unknown only when the
+unknown input genuinely changes it.
+
+This is why a flip-flop wired to toggle on every clock edge stays unknown
+until something resets it. Its input is its own output, so nothing in the
+circuit ever says what it should start as. Real flip-flops have reset lines
+for exactly this reason.
 
 ## How to Use
 
