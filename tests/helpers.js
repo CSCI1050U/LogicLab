@@ -30,7 +30,9 @@ function emptyNode(truth) {
     Truth: truth,
     Inputs: [],
     Outputs: [],
-    State: 0,
+    // Matches addModuleInstance(): switches and clocks start at a definite
+    // value, everything else starts unknown until something drives it.
+    State: truth === 'IN' || truth === 'CLOCK' ? 0 : null,
     Position: { x: 0, y: 0 },
   };
 }

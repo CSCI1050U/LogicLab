@@ -59,6 +59,9 @@ describe('master-slave D flip-flop', () => {
       if (i > 0 && clk !== rows[i - 1][0]) since = 0;
       else since++;
       if (since < 4) return;
+      // Until the first rising edge stores something, both outputs are
+      // legitimately unknown.
+      if (q === 'x' || qb === 'x') return;
       assert.notEqual(q, qb, `Q=Q-bar=${q} at tick ${i + 1}, well after a clock edge`);
     });
   });
@@ -89,11 +92,46 @@ describe('master-slave D flip-flop', () => {
     assert.equal(c2.state('Q'), before, 'Q must not follow D while the clock is already high');
   });
 
-  test('wired as a toggle, it divides the clock by two', () => {
-    // Feeding Q-bar back to D makes a T flip-flop: the counter building block.
+  test('a self-feeding toggle has no defined state without a reset', () => {
+    // Feeding Q-bar back to D makes a T flip-flop, but its input is its own
+    // output, so nothing in the circuit ever says what it should start as.
+    // The honest answer is that it has no state at all.
     const c = masterSlaveDFF('QB');
 
-    const rows = c.trace(['CLK', 'Q'], 200);
+    c.run(200);
+    assert.equal(c.state('Q'), 'x', 'a toggle with no reset never leaves unknown');
+  });
+
+  test('with a reset, a toggle divides the clock by two', () => {
+    // The AND gate is a synchronous reset: while RST is high it forces the
+    // value being stored to 0, whatever Q-bar happens to be. That is what
+    // gives the feedback loop a definite starting point, and it is why real
+    // flip-flops have a reset line.
+    const c = circuit({
+      RST:  ['IN'],
+      CLK:  ['CLOCK'],
+      NRST: ['NOT', { 0: 'RST' }],
+      DIN:  ['AND', { 0: 'QB', 1: 'NRST' }],
+      NCLK: ['NOT', { 0: 'CLK' }],
+
+      M1:  ['NAND', { 0: 'DIN', 1: 'NCLK' }],
+      M2:  ['NAND', { 0: 'M1',  1: 'NCLK' }],
+      QM:  ['NAND', { 0: 'M1',  1: 'QMB' }],
+      QMB: ['NAND', { 0: 'M2',  1: 'QM'  }],
+
+      S1: ['NAND', { 0: 'QM', 1: 'CLK' }],
+      S2: ['NAND', { 0: 'S1', 1: 'CLK' }],
+      Q:  ['NAND', { 0: 'S1', 1: 'QB'  }],
+      QB: ['NAND', { 0: 'S2', 1: 'Q'   }],
+    });
+
+    c.set({ RST: 1 }).run(60);
+    assert.equal(c.state('Q'), 0, 'reset should clear the flip-flop');
+    assert.equal(c.state('QB'), 1, 'and its outputs should be complementary');
+
+    c.set({ RST: 0 });
+
+    const rows = c.trace(['CLK', 'Q'], 300);
     const clkEdges = risingEdges(rows, 0);
     const qEdges = risingEdges(rows, 1);
 

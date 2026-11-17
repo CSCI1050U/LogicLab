@@ -131,7 +131,7 @@
         >
           <path
             :d="wire.path"
-            :class="['wire-path', { 'wire-path-active': wire.active }]"
+            :class="['wire-path', { 'wire-path-active': wire.active, 'wire-path-unknown': wire.unknown }]"
             :stroke-width="wireStrokeWidth"
             fill="none"
             stroke-linecap="round"
@@ -1399,6 +1399,13 @@ export default {
 
 .wire-path.wire-path-active {
   stroke: var(--wire-on);
+}
+
+/* Nothing is driving this wire yet. Dashed as well as coloured, so it still
+   reads as different without relying on telling the colours apart. */
+.wire-path.wire-path-unknown {
+  stroke: var(--wire-unknown);
+  stroke-dasharray: 6 5;
 }
 
 .wire-preview {

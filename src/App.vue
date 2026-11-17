@@ -202,6 +202,7 @@ export default {
   --port-invalid-hover: #ef5350;
   --wire-off: #777777;
   --wire-off-border: #555555;
+  --wire-unknown: #d97706;
   --wire-on: #4caf50;
   --wire-on-border: #388e3c;
   --wire-preview: #4caf50;
@@ -337,6 +338,7 @@ export default {
   --port-invalid-border: #8c1d18;
   --port-invalid-hover: #ff8077;
   --wire-off: #8a8aa0;
+  --wire-unknown: #fbbf24;
   --wire-off-border: #3a3a55;
   --wire-on: #5ddb6a;
   --wire-on-border: #2e7d32;

@@ -1233,7 +1233,9 @@ export function addModuleInstance(name, x = 0, y = 0) {
   }
 
   activeSystem[key] = {
-    State: null,
+    // A switch and a clock have a definite starting value; everything else
+    // starts unknown until something drives it.
+    State: (name === "IN" || name === "CLOCK") ? 0 : null,
     Truth: name,
     Inputs: [],
     Outputs: [],
@@ -1658,14 +1660,103 @@ function tuple(arr) {
   return arr.join(",");
 }
 
+// A wire can carry three things: a low signal, a high signal, or nothing
+// known at all. A signal is unknown when nothing drives it -- an input port
+// with no wire, or a latch that has not been set or reset since the circuit
+// powered up. Collapsing that case to 0, as a two-value simulator must,
+// reports a confident answer where the hardware has none.
+export const UNKNOWN = 'x';
+
+export function isUnknown(value) {
+  return value === UNKNOWN;
+}
+
 function normalizeSignal(value) {
-  return value === 1 ? 1 : 0;
+  if (value === 1 || value === '1') return 1;
+  if (value === 0 || value === '0') return 0;
+  return UNKNOWN;
+}
+
+/**
+ * Read a gate's output from its truth table, allowing unknown inputs.
+ *
+ * Each unknown input is tried as both 0 and 1. If every combination gives
+ * the same output then that output is certain in spite of the unknown: an
+ * AND gate with one input low is low whatever the other input does. If the
+ * combinations disagree, the output is genuinely unknown.
+ *
+ * A combination with no table entry means the gate was asked for something
+ * its truth table does not define, which is also unknown rather than 0.
+ */
+function lookupLogic(logic, inputs) {
+  const unknownPositions = [];
+  inputs.forEach((value, index) => {
+    if (value === UNKNOWN) unknownPositions.push(index);
+  });
+
+  if (unknownPositions.length === 0) {
+    const output = logic[tuple(inputs)];
+    return output === undefined ? UNKNOWN : output;
+  }
+
+  // 2^n combinations, so stop enumerating long before that gets expensive.
+  if (unknownPositions.length > 8) return UNKNOWN;
+
+  let agreed;
+  const combinations = 1 << unknownPositions.length;
+
+  for (let mask = 0; mask < combinations; mask++) {
+    const trial = inputs.slice();
+    unknownPositions.forEach((position, bit) => {
+      trial[position] = (mask >> bit) & 1;
+    });
+
+    const output = logic[tuple(trial)];
+    if (output === undefined) return UNKNOWN;
+
+    if (agreed === undefined) agreed = output;
+    else if (agreed !== output) return UNKNOWN;
+  }
+
+  return agreed === undefined ? UNKNOWN : agreed;
+}
+
+/**
+ * Collect a node's input signals, one per input port.
+ *
+ * Ports are filled by position, so port 2 lands at index 2 whatever order
+ * the wires were drawn in, and any port left without a wire stays unknown.
+ */
+function gatherInputs(nodeData, system, moduleDef) {
+  const portCount = (moduleDef?.INPUT_PORTS || []).length;
+  const inputs = new Array(portCount).fill(UNKNOWN);
+
+  for (const conn of nodeData["Inputs"] || []) {
+    const toPort = conn.toPort ?? 0;
+    if (toPort < 0 || toPort >= portCount) continue;
+
+    const source = system[conn.key];
+    if (!source) continue;
+
+    const state = source["State"];
+    inputs[toPort] = Array.isArray(state)
+      ? normalizeSignal(state[conn.port || 0])
+      : normalizeSignal(state);
+  }
+
+  return inputs;
 }
 
 // Helper function to decode 4-bit input to 7-segment display pattern
 function decode7Segment(inputs) {
   // Ensure we have 4 inputs
-  while (inputs.length < 4) inputs.push(0);
+  while (inputs.length < 4) inputs.push(UNKNOWN);
+
+  // One unknown bit can change the digit entirely, so the whole display is
+  // unknown rather than showing a misleading number.
+  if (inputs.some((bit) => bit === UNKNOWN)) {
+    return [UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN];
+  }
   
   // Convert 4-bit binary to decimal value (inputs[0] is MSB, inputs[3] is LSB)
   const val = (inputs[0] << 3) | (inputs[1] << 2) | (inputs[2] << 1) | inputs[3];
@@ -1700,12 +1791,12 @@ function resolve_local_node(node, localSystem) {
   // 7-segment display: decode 4-bit BCD to 7 segment pattern
   if (moduleName === "7SEG") {
     // Create array with 4 slots, fill by port position
-    const inputs = [0, 0, 0, 0];
+    const inputs = [UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN];
     for (const i of localSystem[node]["Inputs"]) {
       const portIdx = i.toPort !== undefined ? i.toPort : 0;
       if (portIdx >= 0 && portIdx < 4) {
         if (localSystem[i.key]) {
-          inputs[portIdx] = localSystem[i.key]["State"] || 0;
+          inputs[portIdx] = normalizeSignal(localSystem[i.key]["State"]);
         }
       }
     }
@@ -1730,22 +1821,16 @@ function resolve_local_node(node, localSystem) {
   }
   
   // Handle basic logic gates
-  if(moduleDef && moduleDef["Logic"]) {
-    const inputs = [];
-    for (const i of localSystem[node]["Inputs"]) {
-      if (localSystem[i.key]) {
-        if (Array.isArray(localSystem[i.key]["State"])) {
-          const portIndex = i.port || 0;
-          inputs.push(normalizeSignal(localSystem[i.key]["State"][portIndex]));
-        } else {
-          inputs.push(normalizeSignal(localSystem[i.key]["State"]));
-        }
-      } else {
-        inputs.push(0);
-      }
+  if (moduleDef && moduleDef["Logic"]) {
+    const hasInputPorts = (moduleDef["INPUT_PORTS"] || []).length > 0;
+
+    if (!hasInputPorts) {
+      localSystem[node]["State"] = normalizeSignal(localSystem[node]["State"]);
+      return;
     }
-    const state = moduleDef["Logic"][tuple(inputs)];
-    localSystem[node]["State"] = state !== undefined ? state : 0;
+
+    const inputs = gatherInputs(localSystem[node], localSystem, moduleDef);
+    localSystem[node]["State"] = lookupLogic(moduleDef["Logic"], inputs);
   }
 }
 
@@ -1761,10 +1846,13 @@ function resolve_subsystem(nodeKey, subsystemDef, inputNodesList, outputNodesLis
 
   const globalInputs = activeSystem[nodeKey]["Inputs"];
 
+  // Start every boundary input unknown. Ports with a wire are filled in
+  // below; any port left without one stays unknown, exactly as it would on
+  // a plain gate.
   for (let i = 0; i < inputNodesList.length; i++) {
     const localInputID = inputNodesList[i];
     if (localSystem[localInputID]) {
-      localSystem[localInputID]["State"] = 0;
+      localSystem[localInputID]["State"] = UNKNOWN;
     }
   }
 
@@ -1776,7 +1864,7 @@ function resolve_subsystem(nodeKey, subsystemDef, inputNodesList, outputNodesLis
     const localInputID = inputNodesList[localPortIndex];
     if (!localSystem[localInputID]) continue;
 
-    let val = 0;
+    let val = UNKNOWN;
     const driverNode = activeSystem[conn.key];
 
     if (driverNode) {
@@ -1823,19 +1911,19 @@ function resolve_subsystem(nodeKey, subsystemDef, inputNodesList, outputNodesLis
   };
 }
 
-// Resolve function for the 7-segment display
-function resolve_7seg(node) {
+// Work out the 7-segment display's lit segments from its four inputs.
+function compute_7seg(node) {
   const activeSystem = getActiveSystem();
-  if (!activeSystem[node]) return;
+  if (!activeSystem[node]) return null;
 
   // Create array with 4 slots, fill by port position
-  const inputs = [0, 0, 0, 0];
+  const inputs = [UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN];
   for (const conn of activeSystem[node]["Inputs"]) {
     const portIdx = conn.toPort !== undefined ? conn.toPort : 0;
     if (portIdx >= 0 && portIdx < 4) {
       const sourceNode = activeSystem[conn.key];
       if (!sourceNode || sourceNode["State"] == null) {
-        inputs[portIdx] = 0;
+        inputs[portIdx] = UNKNOWN;
         continue;
       }
       if (Array.isArray(sourceNode["State"])) {
@@ -1847,20 +1935,31 @@ function resolve_7seg(node) {
     }
   }
 
-  activeSystem[node]["State"] = decode7Segment(inputs);
+  return decode7Segment(inputs);
 }
 
-export function resolve_node(node) {
+/**
+ * Work out what a node's outputs will become, without writing anything.
+ *
+ * Returning the result instead of assigning it is what lets simulate()
+ * update every node from the same snapshot of the circuit. Writing straight
+ * back into the system would let a signal cross several gates within one
+ * step, and would make the result depend on the order the nodes happen to
+ * sit in.
+ *
+ * Returns null when there is nothing to compute, such as an input switch
+ * whose value the student sets by hand.
+ */
+export function computeNodeState(node) {
   const activeSystem = getActiveSystem();
   if (!activeSystem[node]) return;
 
   const type = activeSystem[node]["Truth"];
   const moduleDef = TRUTHTABLE[type];
+  if (!moduleDef) return null;
 
-  // Special resolve for 7-segment display
   if (type === "7SEG") {
-    resolve_7seg(node);
-    return;
+    return { State: compute_7seg(node) };
   }
 
   if (moduleDef.Subsystem) {
@@ -1875,41 +1974,49 @@ export function resolve_node(node) {
       previousState
     );
 
-    activeSystem[node]["InternalState"] = result.newState;
-    activeSystem[node]["State"] = result.outputs;
+    return { State: result.outputs, InternalState: result.newState };
 
   } 
   else {
-    const inputs = [];
+    const hasInputPorts = (moduleDef?.INPUT_PORTS || []).length > 0;
 
-    for (const conn of activeSystem[node]["Inputs"]) {
-      const sourceNode = activeSystem[conn.key];
-
-      if (!sourceNode || sourceNode["State"] == null) {
-        inputs.push(0);
-        continue;
-      }
-
-      if (Array.isArray(sourceNode["State"])) {
-        const portIndex = conn.port || 0; 
-        inputs.push(normalizeSignal(sourceNode["State"][portIndex])); 
-      } else {
-        inputs.push(normalizeSignal(sourceNode["State"]));
-      }
-    }
-
-    const inputPorts = moduleDef?.INPUT_PORTS || [];
-    const hasInputPorts = inputPorts.length > 0;
-
-    if (inputs.length === 0 && !hasInputPorts) {
-      inputs.push(normalizeSignal(activeSystem[node]["State"]));
+    // A node with no input ports is a source: an input switch the student
+    // sets by hand, or a clock. Nothing to work out, so it keeps its value.
+    if (!hasInputPorts) {
+      return { State: normalizeSignal(activeSystem[node]["State"]) };
     }
 
     if (moduleDef["Logic"]) {
-      const state = moduleDef["Logic"][tuple(inputs)];
-      activeSystem[node]["State"] = state !== undefined ? state : 0;
+      const inputs = gatherInputs(activeSystem[node], activeSystem, moduleDef);
+      return { State: lookupLogic(moduleDef["Logic"], inputs) };
     }
   }
+
+  return null;
+}
+
+/** Write a computed result back into the live system. */
+function commitNodeState(node, next) {
+  if (!next) return;
+
+  const activeSystem = getActiveSystem();
+  if (!activeSystem[node]) return;
+
+  if (Object.prototype.hasOwnProperty.call(next, "InternalState")) {
+    activeSystem[node]["InternalState"] = next.InternalState;
+  }
+  activeSystem[node]["State"] = next.State;
+}
+
+/**
+ * Update one node straight away.
+ *
+ * Used when the circuit is edited rather than stepped -- after a wire is
+ * joined or cut, the affected node is refreshed on the spot so the canvas
+ * shows the change without waiting for the next simulation step.
+ */
+export function resolve_node(node) {
+  commitNodeState(node, computeNodeState(node));
 }
 
 // --- Clock timing ---------------------------------------------------------
@@ -1926,54 +2033,73 @@ export const CLOCK_DEFAULT_HALF_PERIOD = 8;
 // Per-instance, so one circuit can carry clocks at different rates. Both
 // fields live on the node, so they survive export, import and localStorage
 // along with the rest of the system.
-function advanceClock(clockNode) {
+function nextClockState(clockNode) {
   const halfPeriod = Math.max(1, Math.round(Number(clockNode["HalfPeriod"]) || CLOCK_DEFAULT_HALF_PERIOD));
   const phase = (Number(clockNode["Phase"]) || 0) + 1;
 
   if (phase >= halfPeriod) {
-    clockNode["Phase"] = 0;
-    clockNode["State"] = clockNode["State"] === 1 ? 0 : 1;
-  } else {
-    clockNode["Phase"] = phase;
+    return { Phase: 0, State: clockNode["State"] === 1 ? 0 : 1 };
   }
+  return { Phase: phase, State: clockNode["State"] };
 }
 
+/**
+ * Advance the circuit by one step. One step is one gate delay.
+ *
+ * Every node is read first and written afterwards, so each gate sees the
+ * circuit as it stood at the start of the step. That is what keeps a signal
+ * to exactly one gate per step, and what keeps the result independent of
+ * the order the nodes were created in.
+ *
+ * Only nodes on the frontier are recomputed: the ones fed by something that
+ * changed last step, plus the clocks, which change under their own steam.
+ */
 export function simulate() {
   const activeSystem = getActiveSystem();
   const activeNodes = getActiveCurrentNodes();
-  
-  for (const node in activeSystem) {
-    if (activeSystem[node]["Truth"] === "CLOCK") {
-      advanceClock(activeSystem[node]);
-    }
-  }
-  
-  let temp_nodes = [];
-  
-  for (const node of activeNodes) {
-    if (node != undefined && activeSystem[node]) {
-      resolve_node(node);
 
-      if (activeSystem[node]) { 
-        for (const output of activeSystem[node]["Outputs"]) {
-          if (!temp_nodes.includes(output.key)) {
-            if (output !== "OUT") {
-              temp_nodes.push(output.key);
-            }
-          }
-        }
-      }
-    }
-  }
-  
+  const pending = [];
+
+  // Read phase. Clocks are driven by their own timer rather than by inputs,
+  // so they are stepped here instead of being computed from the frontier.
   for (const node in activeSystem) {
     if (activeSystem[node]["Truth"] === "CLOCK") {
-      if (!temp_nodes.includes(node)) {
-        temp_nodes.push(node);
+      pending.push([node, nextClockState(activeSystem[node])]);
+    }
+  }
+
+  for (const node of activeNodes) {
+    if (node == undefined || !activeSystem[node]) continue;
+    if (activeSystem[node]["Truth"] === "CLOCK") continue;
+    pending.push([node, computeNodeState(node)]);
+  }
+
+  // Write phase.
+  for (const [node, next] of pending) {
+    if (!next) continue;
+    if (Object.prototype.hasOwnProperty.call(next, "Phase")) {
+      activeSystem[node]["Phase"] = next.Phase;
+    }
+    commitNodeState(node, next);
+  }
+
+  // Whatever these nodes feed has to be looked at next step.
+  const temp_nodes = [];
+  for (const [node] of pending) {
+    if (!activeSystem[node]) continue;
+    for (const output of activeSystem[node]["Outputs"] || []) {
+      if (!temp_nodes.includes(output.key)) {
+        temp_nodes.push(output.key);
       }
     }
   }
-  
+
+  for (const node in activeSystem) {
+    if (activeSystem[node]["Truth"] === "CLOCK" && !temp_nodes.includes(node)) {
+      temp_nodes.push(node);
+    }
+  }
+
   activeNodes.length = 0;
   activeNodes.push(...temp_nodes);
 }

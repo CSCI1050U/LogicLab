@@ -58,20 +58,42 @@ describe('SR NOR latch', () => {
 });
 
 describe('feedback timing', () => {
-  test('a three-inverter ring oscillates instead of settling', () => {
+  test('a ring of three gates oscillates once it is started', () => {
+    // A ring needs something to start it. With the enable low the NAND
+    // output is held high, which gives the whole ring a definite state;
+    // raising the enable turns it into three inverters in a loop.
+    const c = circuit({
+      EN: ['IN'],
+      A:  ['NAND', { 0: 'EN', 1: 'C' }],
+      B:  ['NOT', { 0: 'A' }],
+      C:  ['NOT', { 0: 'B' }],
+    });
+
+    c.set({ EN: 0 });
+    const held = c.settle(30);
+    assert.equal(held.settled, true, 'the ring should sit still while disabled');
+    assert.deepEqual(c.states('A', 'B', 'C'), [1, 0, 1], 'disabled ring should be driven high');
+
+    c.set({ EN: 1 });
+    const running = c.settle(30);
+    assert.equal(running.settled, false, 'a running ring must never reach a stable state');
+
+    // Three inversions around the loop, so the pattern repeats every six steps.
+    const rows = c.trace(['A', 'B', 'C'], 14);
+    assert.deepEqual(rows[0], rows[6], 'period should be six steps');
+    assert.deepEqual(rows[1], rows[7]);
+  });
+
+  test('an unstarted ring stays unknown', () => {
+    // Nothing drives this loop, so there is no answer to give.
     const c = circuit({
       A: ['NOT', { 0: 'C' }],
       B: ['NOT', { 0: 'A' }],
       C: ['NOT', { 0: 'B' }],
     });
 
-    const { settled } = c.settle(30);
-    assert.equal(settled, false, 'a ring oscillator must never reach a stable state');
-
-    // Three inverters return to the same state every six gate delays.
-    const rows = c.trace(['A', 'B', 'C'], 12);
-    assert.deepEqual(rows[0], rows[6], 'period should be six ticks');
-    assert.deepEqual(rows[1], rows[7]);
+    c.run(20);
+    assert.deepEqual(c.states('A', 'B', 'C'), ['x', 'x', 'x']);
   });
 });
 
@@ -135,10 +157,11 @@ describe('the CLOCK component', () => {
 
     const rows = c.trace(['CLK', 'Q', 'QB'], 60);
 
-    // A clock edge reaches G1 one gate delay before G2, so Q-bar glitches for
-    // a single tick afterwards. That transient is real gate-level behaviour,
-    // so the latch is only required to be consistent once it has settled:
-    // two ticks clear of any edge.
+    // A clock edge reaches this latch through three gates, CLK to G1 to G2
+    // to Q-bar, so the outputs glitch for a step or two on the way. Those
+    // transients are real gate-level behaviour, so the latch is only
+    // required to be consistent once it has settled: four steps clear of
+    // any edge.
     const ticksSinceEdge = [];
     let since = Infinity;
     rows.forEach(([clk], i) => {
@@ -148,9 +171,14 @@ describe('the CLOCK component', () => {
     });
 
     rows.forEach(([clk, q, qb], i) => {
-      if (ticksSinceEdge[i] < 2) return;
+      if (ticksSinceEdge[i] < 4) return;
+      // Before the clock first opens the latch, nothing has set it, so both
+      // outputs are legitimately unknown.
+      if (q === 'x' || qb === 'x') return;
       assert.notEqual(q, qb, `settled latch must not have Q=Q-bar=${q} at tick ${i + 1} (clk=${clk})`);
     });
+
+    assert.notEqual(c.state('Q'), 'x', 'the latch should be definite once the clock has opened it');
 
     // With D tied high the latch should load 1 and then stay there.
     const tail = rows.slice(20);

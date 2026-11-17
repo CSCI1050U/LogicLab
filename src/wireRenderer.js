@@ -7,17 +7,29 @@ function getPortAnchorOffset(gate, truthTable) {
   return truthTable[gate.Truth]?.isWirePort ? 5 : 7;
 }
 
-function isSourcePortActive(wire, system) {
+function sourcePortValue(wire, system) {
   const srcGate = system[wire.source.moduleKey];
-  if (!srcGate) return false;
+  if (!srcGate) return null;
 
   const state = srcGate.State;
   if (Array.isArray(state)) {
     const portIndex = wire.source?.portIndex ?? 0;
-    return Number(state[portIndex]) === 1;
+    return state[portIndex];
   }
 
-  return Number(state) === 1;
+  return state;
+}
+
+function isSourcePortActive(wire, system) {
+  return Number(sourcePortValue(wire, system)) === 1;
+}
+
+// A wire carries nothing known when the thing driving it has no value yet:
+// an unset latch, or a gate whose own inputs are unwired. Drawn the same as
+// a low signal it would read as a deliberate 0, so it gets its own look.
+function isSourcePortUnknown(wire, system) {
+  const value = sourcePortValue(wire, system);
+  return value !== 0 && value !== 1;
 }
 
 
@@ -168,8 +180,9 @@ export function computeRenderedWire(wire, system, truthTable, canvasView, isHove
   const tgtPos = getInputPortScreenPos(wire.target.moduleKey, wire.target.portIndex, system, truthTable, canvasView);
   if (!srcPos || !tgtPos) return null;
 
-  // State only -- the colour for it lives in CSS (.wire-path / .wire-path-active).
+  // State only -- the colour for it lives in CSS (.wire-path and friends).
   const active = isSourcePortActive(wire, system);
+  const unknown = isSourcePortUnknown(wire, system);
 
   const result = generateOrthogonalPath(srcPos.x, srcPos.y, tgtPos.x, tgtPos.y, (wire.midXOffset || 0) * canvasView.zoom, canvasView.zoom);
 
@@ -183,6 +196,7 @@ export function computeRenderedWire(wire, system, truthTable, canvasView, isHove
     wireId: wire.id,
     path: result.path,
     active,
+    unknown,
     midX: result.midX,
     midY: result.midY,
     segments: result.segments,
