@@ -61,7 +61,7 @@
 
       <button
         v-if="isWirePort"
-        @click="deleteWirePort"
+        @click="deleteSelectedModule"
         class="delete-wire-port-btn"
       >
         Delete Wire Port
@@ -78,7 +78,7 @@
 
     <!-- Label Modal -->
     <div v-if="showLabelModal" class="label-modal-overlay" @click.self="cancelLabelModal">
-      <div class="label-modal">
+      <div class="label-modal" role="dialog" aria-modal="true" aria-label="Edit label">
         <h3>{{ selectedModule?.Label ? 'Edit Label' : 'Add Label' }}</h3>
         <input
           ref="labelInput"
@@ -143,6 +143,14 @@ export default {
       selectedLabelSide: 'top'
     };
   },
+  mounted() {
+    window.addEventListener('keydown', this.onKeyDown);
+  },
+
+  beforeUnmount() {
+    window.removeEventListener('keydown', this.onKeyDown);
+  },
+
   computed: {
     isCreatedModule() {
       if (!this.selectedModule || !this.selectedKey) return false;
@@ -228,22 +236,38 @@ export default {
       }
     },
 
-    deleteWirePort() {
-      if (this.selectedKey && this.isWirePort) {
-        deleteModuleAndConnections(this.selectedKey);
-        this.closeSidebar();
-        refreshCanvas();
-        this.$emit('notify', 'Module Deleted');
-      }
+    deleteSelectedModule() {
+      if (!this.selectedKey) return;
+
+      deleteModuleAndConnections(this.selectedKey);
+      this.closeSidebar();
+      refreshCanvas();
+      this.$emit('notify', 'Module Deleted');
     },
 
-    deleteSelectedModule() {
-      if (this.selectedKey) {
-        deleteModuleAndConnections(this.selectedKey);
-        this.closeSidebar();
-        refreshCanvas();
-        this.$emit('notify', 'Module Deleted');
-      }
+    /** Is the user typing, rather than working on the canvas? */
+    isTypingTarget(target) {
+      if (!target) return false;
+      if (target.isContentEditable) return true;
+      return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+    },
+
+    /**
+     * Delete removes the selected component.
+     *
+     * Handled here because this is where the selection and the delete
+     * already live. It stays out of the way of anything the user might be
+     * typing into, and of any dialog that is open, since Delete belongs to
+     * whatever is on top.
+     */
+    onKeyDown(event) {
+      if (event.key !== 'Delete') return;
+      if (this.isTypingTarget(event.target)) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (!this.selectedKey) return;
+
+      event.preventDefault();
+      this.deleteSelectedModule();
     },
 
     showLabelEditor() {
