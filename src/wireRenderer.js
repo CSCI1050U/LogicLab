@@ -1,9 +1,8 @@
 // Turning wires into something drawable.
 //
-// Routes are planned in world coordinates and only converted to screen
-// coordinates at the end. That keeps a wire's shape fixed as the canvas is
-// panned and zoomed: the route is a property of the circuit, not of where
-// the user happens to be looking.
+// Everything here is in world coordinates. The canvas draws wires inside
+// the same transformed group as the components, so there is one conversion
+// to the screen, applied by the browser, and none in this file.
 
 import {
   getActiveWires,
@@ -18,6 +17,15 @@ import { planRoute, pathFromPoints, pointAt, totalLength, OBSTACLE_MARGIN } from
 
 /** Corner rounding, in world units. */
 const CORNER_RADIUS = 10;
+
+/**
+ * How close the pointer has to be to a wire for its branch dot to appear,
+ * and how far that dot keeps away from the ends and the midpoint control.
+ * Both are in world units, so they scale with the canvas like everything
+ * else drawn on it.
+ */
+const BRANCH_REACH = 30;
+const BRANCH_CLEARANCE = 20;
 
 function getPortAnchorOffset(gate, truthTable) {
   return truthTable[gate.Truth]?.isWirePort ? 5 : 7;
@@ -69,18 +77,9 @@ export function getInputPortWorldPos(moduleKey, portIndex, system, truthTable) {
   return portWorldPos(moduleKey, portIndex, 'INPUT_PORTS', system, truthTable);
 }
 
-function toScreen(point) {
-  return worldToScreen(point.x, point.y);
-}
-
-export function getOutputPortScreenPos(moduleKey, portIndex, system, truthTable, canvasView) {
+export function getOutputPortScreenPos(moduleKey, portIndex, system, truthTable) {
   const world = getOutputPortWorldPos(moduleKey, portIndex, system, truthTable);
-  return world ? toScreen(world) : null;
-}
-
-export function getInputPortScreenPos(moduleKey, portIndex, system, truthTable, canvasView) {
-  const world = getInputPortWorldPos(moduleKey, portIndex, system, truthTable);
-  return world ? toScreen(world) : null;
+  return world ? worldToScreen(world.x, world.y) : null;
 }
 
 /**
@@ -115,9 +114,9 @@ export function collectObstacles(system, truthTable) {
  * Returns null when the pointer is too far away, or too near one of the
  * controls the dot would otherwise sit on top of.
  */
-export function computeCursorDot(screenPoints, mouseX, mouseY, midX, midY, minDistance = 20) {
-  const total = totalLength(screenPoints);
-  if (total < minDistance * 2) return null;
+export function computeCursorDot(points, pointerX, pointerY, midX, midY) {
+  const total = totalLength(points);
+  if (total < BRANCH_CLEARANCE * 2) return null;
 
   let bestT = 0;
   let bestDistance = Infinity;
@@ -125,26 +124,26 @@ export function computeCursorDot(screenPoints, mouseX, mouseY, midX, midY, minDi
 
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    const point = pointAt(screenPoints, t);
-    const distance = (point.x - mouseX) ** 2 + (point.y - mouseY) ** 2;
+    const point = pointAt(points, t);
+    const distance = (point.x - pointerX) ** 2 + (point.y - pointerY) ** 2;
     if (distance < bestDistance) {
       bestDistance = distance;
       bestT = t;
     }
   }
 
-  if (Math.sqrt(bestDistance) > 30) return null;
+  if (Math.sqrt(bestDistance) > BRANCH_REACH) return null;
 
-  const snap = pointAt(screenPoints, bestT);
-  if (Math.hypot(snap.x - midX, snap.y - midY) < minDistance) return null;
+  const snap = pointAt(points, bestT);
+  if (Math.hypot(snap.x - midX, snap.y - midY) < BRANCH_CLEARANCE) return null;
 
-  const margin = minDistance / total;
+  const margin = BRANCH_CLEARANCE / total;
   if (bestT < margin || bestT > 1 - margin) return null;
 
   return { x: snap.x, y: snap.y, t: bestT };
 }
 
-export function computeRenderedWire(wire, system, truthTable, canvasView, isHovered = false, mousePos = null, obstacles = null) {
+export function computeRenderedWire(wire, system, truthTable, isHovered = false, pointerPos = null, obstacles = null) {
   const start = getOutputPortWorldPos(wire.source.moduleKey, wire.source.portIndex, system, truthTable);
   const end = getInputPortWorldPos(wire.target.moduleKey, wire.target.portIndex, system, truthTable);
   if (!start || !end) return null;
@@ -161,11 +160,12 @@ export function computeRenderedWire(wire, system, truthTable, canvasView, isHove
     midXOffset: wire.midXOffset || 0,
   });
 
-  const screenPoints = route.points.map((point) => toScreen(point));
-  const mid = toScreen({ x: route.midX, y: route.midY });
+  // The pointer arrives in screen coordinates; everything else here is in
+  // the circuit's own.
+  const pointer = pointerPos ? screenToWorld(pointerPos.x, pointerPos.y) : null;
 
-  const cursorDot = isHovered && mousePos
-    ? computeCursorDot(screenPoints, mousePos.x, mousePos.y, mid.x, mid.y)
+  const cursorDot = isHovered && pointer
+    ? computeCursorDot(route.points, pointer.x, pointer.y, route.midX, route.midY)
     : null;
 
   return {
@@ -173,18 +173,17 @@ export function computeRenderedWire(wire, system, truthTable, canvasView, isHove
     // State only -- the colour for it lives in CSS (.wire-path and friends).
     active: isSourcePortActive(wire, system),
     unknown: isSourcePortUnknown(wire, system),
-    path: pathFromPoints(screenPoints, CORNER_RADIUS * canvasView.zoom),
-    midX: mid.x,
-    midY: mid.y,
-    screenPoints,
-    worldPoints: route.points,
+    path: pathFromPoints(route.points, CORNER_RADIUS),
+    midX: route.midX,
+    midY: route.midY,
+    points: route.points,
     cursorDot,
     source: wire.source,
     target: wire.target,
   };
 }
 
-export function getAllRenderedWires(hoveredWireId = null, mousePos = null) {
+export function getAllRenderedWires(hoveredWireId = null, pointerPos = null) {
   const wires = getActiveWires();
   const system = getActiveSystem();
 
@@ -196,7 +195,7 @@ export function getAllRenderedWires(hoveredWireId = null, mousePos = null) {
   for (const wire of Object.values(wires)) {
     const isHovered = wire.id === hoveredWireId;
     const result = computeRenderedWire(
-      wire, system, TRUTHTABLE, CANVAS_VIEW, isHovered, isHovered ? mousePos : null, obstacles
+      wire, system, TRUTHTABLE, isHovered, isHovered ? pointerPos : null, obstacles
     );
     if (result) rendered.push(result);
   }
@@ -208,11 +207,12 @@ export function findNearestT(wireId, screenX, screenY) {
   const wire = getActiveWires()[wireId];
   if (!wire) return 0.5;
 
-  const rendered = computeRenderedWire(wire, getActiveSystem(), TRUTHTABLE, CANVAS_VIEW, false);
+  const rendered = computeRenderedWire(wire, getActiveSystem(), TRUTHTABLE, false);
   if (!rendered) return 0.5;
 
-  const total = totalLength(rendered.screenPoints);
-  if (total === 0) return 0.5;
+  if (totalLength(rendered.points) === 0) return 0.5;
+
+  const pointer = screenToWorld(screenX, screenY);
 
   let bestT = 0.5;
   let bestDistance = Infinity;
@@ -220,8 +220,8 @@ export function findNearestT(wireId, screenX, screenY) {
 
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    const point = pointAt(rendered.screenPoints, t);
-    const distance = (point.x - screenX) ** 2 + (point.y - screenY) ** 2;
+    const point = pointAt(rendered.points, t);
+    const distance = (point.x - pointer.x) ** 2 + (point.y - pointer.y) ** 2;
     if (distance < bestDistance) {
       bestDistance = distance;
       bestT = t;
@@ -244,7 +244,6 @@ export function getPreviewPath(startX, startY, endX, endY, midXOffset = 0) {
     screenToWorld(endX, endY),
     { midXOffset }
   );
-  const screenPoints = route.points.map((point) => toScreen(point));
 
-  return pathFromPoints(screenPoints, CORNER_RADIUS * CANVAS_VIEW.zoom);
+  return pathFromPoints(route.points, CORNER_RADIUS);
 }

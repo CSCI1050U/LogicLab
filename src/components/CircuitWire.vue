@@ -34,7 +34,7 @@
       v-if="active"
       :cx="wire.midX"
       :cy="wire.midY"
-      r="14"
+      :r="hitRadius"
       fill="transparent"
       class="midpoint-hit-area"
       @mouseenter="$emit('hover', wire.wireId, $event)"
@@ -60,8 +60,8 @@
       v-if="wire.cursorDot"
       :cx="wire.cursorDot.x"
       :cy="wire.cursorDot.y"
-      r="5"
-      stroke-width="1"
+      :r="dotRadius"
+      :stroke-width="dotRadius / 5"
       class="branch-dot"
       @mouseenter="$emit('hover', wire.wireId, $event)"
       @mousemove="$emit('move', wire.wireId, $event)"
@@ -86,6 +86,9 @@ export default {
     hitStrokeWidth: { type: Number, required: true },
     controlRadius: { type: Number, required: true },
     controlStrokeWidth: { type: Number, required: true },
+    /** Kept at a constant size on screen, so they stay easy to aim at. */
+    hitRadius: { type: Number, default: 14 },
+    dotRadius: { type: Number, default: 5 },
   },
 
   emits: ['hover', 'move', 'leave', 'midpoint-down', 'branch-down'],

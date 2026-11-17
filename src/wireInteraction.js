@@ -55,11 +55,11 @@ export function startBranchDrag(state, parentWireId, branchT, event, canvasEl) {
   const truthTable = TRUTHTABLE;
   const canvasView = CANVAS_VIEW;
   
-  const rendered = computeRenderedWire(wire, system, truthTable, canvasView, false);
+  const rendered = computeRenderedWire(wire, system, truthTable, false);
   if (!rendered) return null;
   // Routes are planned in world coordinates, so the branch point is already
   // in the space createWirePortAtWorld expects.
-  const branchPoint = pointAt(rendered.worldPoints, branchT);
+  const branchPoint = pointAt(rendered.points, branchT);
 
   const wpKey = createWirePortAtWorld(branchPoint.x, branchPoint.y);
   if (!wpKey) return null;
@@ -221,13 +221,13 @@ export function startMidpointDrag(state, wireId, event) {
   // actually is, so the first pixel of the drag moves it from there instead
   // of snapping it back to the middle.
   if (wire && !wire.midXOffset) {
-    const rendered = computeRenderedWire(wire, getActiveSystem(), TRUTHTABLE, CANVAS_VIEW, false);
+    const rendered = computeRenderedWire(wire, getActiveSystem(), TRUTHTABLE, false);
     const start = getOutputPortWorldPos(wire.source.moduleKey, wire.source.portIndex, getActiveSystem(), TRUTHTABLE);
     const end = getInputPortWorldPos(wire.target.moduleKey, wire.target.portIndex, getActiveSystem(), TRUTHTABLE);
 
     if (rendered && start && end) {
       const halfway = (start.x + end.x) / 2;
-      const currentMidX = rendered.worldPoints[1]?.x ?? halfway;
+      const currentMidX = rendered.points[1]?.x ?? halfway;
       const offset = currentMidX - halfway;
       if (offset) {
         wire.midXOffset = offset;

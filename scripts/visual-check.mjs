@@ -105,6 +105,12 @@ async function buildCircuit(name) {
     sim.createWire(xor1, 0, seg, 0);
     sim.createWire(not1, 0, seg, 1);
     set(a, 1); set(b, 0);
+
+    // Labels on all four sides, since each is positioned differently.
+    sim.setModuleLabel(a, 'input A', 'top');
+    sim.setModuleLabel(b, 'input B', 'left');
+    sim.setModuleLabel(clk, 'clock', 'bottom');
+    sim.setModuleLabel(dff, 'store', 'right');
   }
 
   for (let i = 0; i < 12; i++) sim.simulate();

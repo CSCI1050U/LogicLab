@@ -62,6 +62,8 @@ src/
 		Canvas.vue               # Main canvas, tab bar, import/export, module placement
 		CircuitNode.vue          # One placed component: symbol, ports, label
 		CircuitWire.vue          # One wire: line, midpoint control, branch dot
+scripts/
+	visual-check.mjs           # Screenshot the real app with a real circuit
 		Control.vue              # Play/pause/step/speed/zoom/create-module controls
 		Modules.vue              # Module picker/palette
 		Sidebar.vue              # Selected module details/actions/label editor
@@ -145,6 +147,24 @@ c.state('O');   // => 1
 
 `settle()` runs until nothing changes and reports whether the circuit reached a
 stable state, which is how a working latch is told apart from an oscillator.
+
+## How the Canvas is Drawn
+
+The circuit is one SVG. Everything in it -- components, wires, labels, ports
+-- is positioned in world coordinates, meaning where it sits in the circuit,
+not where it lands on screen. A single transform on the group holding them
+applies the pan and the zoom, and the browser does the rest.
+
+This matters because the alternative, which this tool used to do, is to work
+out each thing's screen position separately. Two such calculations agree
+until one of them is updated and the other is not, and the result is a page
+that still looks like a circuit while no longer being the circuit it claims
+to be. The conversion now happens in one place, to one group.
+
+A few things are deliberately divided by the zoom before being drawn --
+wire thickness, the branch dot, the grab area around a wire -- so they stay
+the same size on screen however far the canvas is zoomed. Everything else
+scales, as it should.
 
 ## Simulation Timing
 

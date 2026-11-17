@@ -104,26 +104,32 @@
            '--grid-offset-y': gridOffsetY + 'px'
          }">
       
-      <svg class="wires-layer" width="100%" height="100%">
-        <!-- World boundary border -->
-        <rect
-          :x="worldBorderRect.x"
-          :y="worldBorderRect.y"
-          :width="worldBorderRect.w"
-          :height="worldBorderRect.h"
-          fill="none"
-          class="world-border"
-          stroke-width="3"
-          stroke-dasharray="12,6"
-          pointer-events="none"
-        />
-        <!-- Darkened regions outside the world boundary -->
-        <path
-          :d="outsideBorderPath"
-          fill-rule="evenodd"
-          class="world-outside"
-          pointer-events="none"
-        />
+      <!--
+        One drawing surface for the whole circuit. Everything inside the
+        transformed group is positioned in world coordinates -- where things
+        sit in the circuit -- and the browser maps that to the screen. There
+        is no second coordinate system to keep in step.
+      -->
+      <svg class="circuit-layer" width="100%" height="100%">
+        <g class="world" :transform="worldTransform">
+          <!-- Where the circuit ends, and the dimmed region beyond it -->
+          <path
+            :d="outsideBorderPath"
+            fill-rule="evenodd"
+            class="world-outside"
+            pointer-events="none"
+          />
+          <rect
+            :x="worldBorderRect.x"
+            :y="worldBorderRect.y"
+            :width="worldBorderRect.w"
+            :height="worldBorderRect.h"
+            fill="none"
+            class="world-border"
+            :stroke-width="3 / zoom"
+            :stroke-dasharray="`${12 / zoom},${6 / zoom}`"
+            pointer-events="none"
+          />
         <CircuitWire
           v-for="wire in getRenderedWires()"
           :key="'wire-' + wire.wireId"
@@ -134,41 +140,42 @@
           :hit-stroke-width="wireHitStrokeWidth"
           :control-radius="midpointControlRadius"
           :control-stroke-width="midpointControlStrokeWidth"
+          :hit-radius="midpointHitRadius"
+          :dot-radius="branchDotRadius"
           @hover="onWireHover"
           @move="onWireMouseMove"
           @leave="onWireLeave"
           @midpoint-down="onMidpointDrag"
           @branch-down="onBranchDrag"
         />
-        <path
-          v-if="wireState.draggingWire"
-          :d="computePreviewPath()"
-          class="wire-preview"
-          :stroke-width="wireStrokeWidth"
-          fill="none"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          opacity="0.7"
-          stroke-dasharray="5,5"
-        />
-      </svg>
+          <path
+            v-if="wireState.draggingWire"
+            :d="computePreviewPath()"
+            class="wire-preview"
+            :stroke-width="wireStrokeWidth"
+            fill="none"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            opacity="0.7"
+            :stroke-dasharray="`${5 / zoom},${5 / zoom}`"
+          />
 
-      <!-- Placed components -->
-      <CircuitNode
-        v-for="(module, key) in SYSTEM"
-        :key="key"
-        :node-key="key"
-        :module="module"
-        :canvas-view="CANVAS_VIEW"
-        :selected="selectedModuleKey === key"
-        @move-start="startMove"
-        @select="moduleSelected"
-        @input-port-down="onInputPortDown"
-        @wire-drop="onWireDrop"
-        @output-port-down="onPortDrag"
-        @wire-port-down="onWirePortDown"
-        @wire-port-up="onWirePortUp"
-      />
+          <CircuitNode
+            v-for="(module, key) in SYSTEM"
+            :key="key"
+            :node-key="key"
+            :module="module"
+            :selected="selectedModuleKey === key"
+            @move-start="startMove"
+            @select="moduleSelected"
+            @input-port-down="onInputPortDown"
+            @wire-drop="onWireDrop"
+            @output-port-down="onPortDrag"
+            @wire-port-down="onWirePortDown"
+            @wire-port-up="onWirePortUp"
+          />
+        </g>
+      </svg>
 
       <div class="trash-zone" ref="trashZone">
         Delete
@@ -219,7 +226,6 @@ import {
   refreshCanvas,
   setZoomSmooth,
   snapToGrid,
-  getWiresToPort,
   getModuleSize,
   worldToScreen,
   screenToWorld
@@ -290,29 +296,54 @@ export default {
     },
     // TODO: when zoomed all the way out, theres a snapping feeling when you hit a wall
     worldBorderRect() {
-      const { x, y } = worldToScreen(WORLD_BOUNDS.minX, WORLD_BOUNDS.minY);
-      const w = (WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX) * this.zoom;
-      const h = (WORLD_BOUNDS.maxY - WORLD_BOUNDS.minY) * this.zoom;
-      return { x, y, w, h };
+      return {
+        x: WORLD_BOUNDS.minX,
+        y: WORLD_BOUNDS.minY,
+        w: WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX,
+        h: WORLD_BOUNDS.maxY - WORLD_BOUNDS.minY,
+      };
     },
     outsideBorderPath() {
       const b = this.worldBorderRect;
-      const S = 20000;
+      const S = 100000;
       return `M -${S} -${S} H ${S} V ${S} H -${S} Z ` +
              `M ${b.x} ${b.y} V ${b.y + b.h} H ${b.x + b.w} V ${b.y} Z`;
     },
+    /**
+     * Where the circuit sits on screen.
+     *
+     * Applied once, to the group holding everything, so every component and
+     * wire inside it is positioned purely by where it is in the circuit.
+     */
+    worldTransform() {
+      return `scale(${this.zoom}) translate(${this.panX}, ${this.panY})`;
+    },
+
+    /*
+     * Widths and radii below are divided by the zoom because they are drawn
+     * inside that scaled group: dividing first means a wire stays the same
+     * thickness on screen however far in the canvas is zoomed, which is
+     * what makes a circuit readable at every size.
+     */
     wireStrokeWidth() {
       const z = this.zoom || 1;
-      return Math.max(1.5, Math.min(4.5, 2 * z));
+      return Math.max(1.5, Math.min(4.5, 2 * z)) / z;
     },
     wireHitStrokeWidth() {
-      return Math.max(10, this.wireStrokeWidth * 4.5);
+      const z = this.zoom || 1;
+      return Math.max(10, Math.max(1.5, Math.min(4.5, 2 * z)) * 4.5) / z;
     },
     midpointControlRadius() {
-      return 6 * (this.zoom || 1);
+      return 6;
     },
     midpointControlStrokeWidth() {
-      return this.zoom || 1;
+      return 1;
+    },
+    midpointHitRadius() {
+      return 14 / (this.zoom || 1);
+    },
+    branchDotRadius() {
+      return 5 / (this.zoom || 1);
     },
   },
   mounted() {
@@ -1038,7 +1069,7 @@ export default {
   background-position: var(--grid-offset-x, 0px) var(--grid-offset-y, 0px);
 }
 
-.wires-layer {
+.circuit-layer {
   position: absolute;
   top: 0;
   left: 0;

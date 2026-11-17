@@ -1,68 +1,81 @@
 <!-- One component placed on the canvas: its symbol, its ports and its label.
 
-     Canvas.vue used to draw every placed component inline, which meant the
-     markup for a gate, its ports and its label was tangled up with panning,
-     tab handling and wire dragging. A placed component is its own thing, so
-     it lives in its own component and reports what the user did to it. -->
+     Drawn in world coordinates, inside the canvas's single transformed
+     group, so nothing here knows about panning or zooming. Its position is
+     where it sits in the circuit; the canvas decides where that lands on
+     screen. -->
 
 <template>
   <!-- A wire port is a bare junction on a wire, so it is drawn as a dot
        rather than a symbol with ports of its own. -->
-  <div
+  <g
     v-if="isWirePort()"
-    class="wire-port-module"
-    :class="{ 'module-selected': selected }"
-    :style="wirePortStyle()"
+    class="wire-port"
+    :class="{ 'is-selected': selected }"
+    :transform="placement()"
     @pointerdown.stop="$emit('wire-port-down', nodeKey, $event)"
     @pointerup.stop="$emit('wire-port-up', nodeKey, $event)"
     @click.stop="$emit('select', nodeKey, $event)"
   >
-    <div class="wire-port-dot" :class="{ 'wire-port-active': module.State === 1 }"></div>
-  </div>
+    <circle class="grab-area" :cx="wirePortCentre" :cy="wirePortCentre" r="12" />
+    <circle
+      class="wire-port-dot"
+      :class="{ 'wire-port-active': module.State === 1 }"
+      :cx="wirePortCentre"
+      :cy="wirePortCentre"
+      r="6"
+    />
+  </g>
 
-  <div
+  <g
     v-else
-    class="module"
+    class="circuit-node"
     :class="{
-      'module-selected': selected,
-      'module-state-filled': isStateFilled(),
-      'module-state-on': module.State === 1
+      'is-selected': selected,
+      'state-filled': isStateFilled(),
+      'state-on': module.State === 1
     }"
-    :style="moduleStyle()"
+    :transform="placement()"
     @pointerdown="$emit('move-start', nodeKey, $event)"
     @click="$emit('select', nodeKey, $event)"
   >
-    <div
-      v-if="module.Label"
-      class="module-label"
-      :class="`module-label-${labelSide()}`"
-    >
-      {{ module.Label }}
-    </div>
+    <!-- The whole box can be grabbed, not just the drawn parts of the
+         symbol, so a thin gate is no harder to pick up than a fat one. -->
+    <rect class="grab-area" x="0" y="0" :width="size().width" :height="size().height" />
 
-    <div class="module-body" v-html="graphic()"></div>
+    <g class="node-symbol" v-html="symbolMarkup()"></g>
 
-    <div
+    <g v-if="module.Label" class="node-label" :transform="labelPlacement()">
+      <rect class="node-label-box" x="0" y="0" :width="labelBox().width" :height="labelBox().height" rx="4" />
+      <text class="node-label-text" :x="labelBox().width / 2" :y="labelBox().height / 2">{{ module.Label }}</text>
+    </g>
+
+    <g
       v-for="(port, index) in inputPorts()"
       :key="'in-' + index"
-      :class="['port', 'input-port', { 'invalid-input-port': isInputPortInvalid(index) }]"
-      :style="{ left: port.x + 'px', top: port.y + 'px' }"
+      class="port"
+      :class="{ 'port-invalid': isInputPortInvalid(index) }"
       @pointerdown.stop="$emit('input-port-down', nodeKey, index, $event)"
       @pointerup.stop="$emit('wire-drop', nodeKey, index, $event)"
-    ></div>
+    >
+      <circle class="grab-area" :cx="portCentre(port).x" :cy="portCentre(port).y" r="13" />
+      <circle class="port-dot" :cx="portCentre(port).x" :cy="portCentre(port).y" r="6" />
+    </g>
 
-    <div
+    <g
       v-for="(port, index) in outputPorts()"
       :key="'out-' + index"
-      class="port output-port"
-      :style="{ left: port.x + 'px', top: port.y + 'px' }"
+      class="port"
       @pointerdown.stop="$emit('output-port-down', nodeKey, index, $event)"
-    ></div>
-  </div>
+    >
+      <circle class="grab-area" :cx="portCentre(port).x" :cy="portCentre(port).y" r="13" />
+      <circle class="port-dot" :cx="portCentre(port).x" :cy="portCentre(port).y" r="6" />
+    </g>
+  </g>
 </template>
 
 <script>
-import { TRUTHTABLE, getModuleSize, getWiresToPort, worldToScreen } from '../sim.js';
+import { TRUTHTABLE, getModuleSize, getWiresToPort, PORT_CENTER_OFFSET } from '../sim.js';
 
 /** The seven segments, in the order 7SEG reports them. */
 const SEGMENT_SHAPES = [
@@ -75,14 +88,22 @@ const SEGMENT_SHAPES = [
   '38,56 43,52 77,52 82,56 77,60 43,60',
 ];
 
+// Label box: font size, and the padding and rough per-character width used
+// to size the plate behind the text. SVG has no text layout, so the width
+// is estimated; a few pixels either way only changes how much background
+// sits beside the words.
+const LABEL_FONT = 12;
+const LABEL_PAD_X = 7;
+const LABEL_HEIGHT = 20;
+const LABEL_CHAR_WIDTH = 6.7;
+const LABEL_GAP = 4;
+
 export default {
   name: 'CircuitNode',
 
   props: {
     nodeKey: { type: String, required: true },
     module: { type: Object, required: true },
-    /** CANVAS_VIEW, for placing the node on screen. */
-    canvasView: { type: Object, required: true },
     selected: { type: Boolean, default: false },
   },
 
@@ -96,16 +117,20 @@ export default {
     'wire-port-up',
   ],
 
+  computed: {
+    /** Half a wire port's box, which is where its dot sits. */
+    wirePortCentre() {
+      return 8;
+    },
+  },
+
   methods: {
     /**
      * None of these are computed properties, deliberately.
      *
-     * A computed caches until one of its tracked dependencies changes, and
-     * nothing here is tracked: the circuit, the registry and the view are
-     * plain objects that the engine mutates directly, behind Vue's back. A
-     * cached value would simply never be rebuilt. Caching the position this
-     * way is what once left components unscaled while the wires zoomed
-     * around them.
+     * A computed caches until one of its tracked dependencies changes. The
+     * registry is a plain object the engine rewrites in place, so a cached
+     * lookup into it can go stale without anything noticing.
      */
     definition() {
       return TRUTHTABLE[this.module.Truth] || {};
@@ -113,6 +138,10 @@ export default {
 
     isWirePort() {
       return !!this.definition().isWirePort;
+    },
+
+    size() {
+      return getModuleSize(this.definition());
     },
 
     inputPorts() {
@@ -123,9 +152,22 @@ export default {
       return this.definition().OUTPUT_PORTS || [];
     },
 
+    /** A port's position records its top-left corner; wires meet its centre. */
+    portCentre(port) {
+      return {
+        x: port.x + PORT_CENTER_OFFSET,
+        y: port.y + PORT_CENTER_OFFSET,
+      };
+    },
+
     /** Components whose whole body is filled to show their signal. */
     isStateFilled() {
       return ['IN', 'OUT', 'CLOCK'].includes(this.module.Truth);
+    },
+
+    /** Where this component sits in the circuit. */
+    placement() {
+      return `translate(${this.module.Position.x}, ${this.module.Position.y})`;
     },
 
     labelSide() {
@@ -133,34 +175,44 @@ export default {
       return ['top', 'right', 'bottom', 'left'].includes(side) ? side : 'top';
     },
 
-    screenPosition() {
-      return worldToScreen(this.module.Position.x, this.module.Position.y);
-    },
-
-    moduleStyle() {
-      const size = getModuleSize(this.definition());
+    labelBox() {
+      const text = String(this.module.Label || '');
       return {
-        left: this.screenPosition().x + 'px',
-        top: this.screenPosition().y + 'px',
-        width: size.width + 'px',
-        height: size.height + 'px',
-        transform: `scale(${this.canvasView.zoom})`,
-        transformOrigin: '0 0',
+        width: Math.max(16, text.length * LABEL_CHAR_WIDTH + LABEL_PAD_X * 2),
+        height: LABEL_HEIGHT,
       };
     },
 
-    wirePortStyle() {
-      return {
-        left: this.screenPosition().x + 'px',
-        top: this.screenPosition().y + 'px',
-        width: '16px',
-        height: '16px',
-        transform: `scale(${this.canvasView.zoom})`,
-        transformOrigin: '0 0',
-      };
+    labelPlacement() {
+      const { width: w, height: h } = this.size();
+      const box = this.labelBox();
+
+      switch (this.labelSide()) {
+        case 'right':
+          return `translate(${w + LABEL_GAP}, ${(h - box.height) / 2})`;
+        case 'bottom':
+          return `translate(${(w - box.width) / 2}, ${h + LABEL_GAP})`;
+        case 'left':
+          return `translate(${-LABEL_GAP - box.width}, ${(h - box.height) / 2})`;
+        default:
+          return `translate(${(w - box.width) / 2}, ${LABEL_GAP - box.height})`;
+      }
     },
 
-    graphic() {
+    /**
+     * The component's symbol, as a nested SVG sized to its box.
+     *
+     * The artwork's viewBox matches that box -- the geometry contract in
+     * sim.js requires it -- so giving the nested SVG the same width and
+     * height makes one viewBox unit one unit of the circuit.
+     */
+    symbolMarkup() {
+      const size = this.size();
+      const graphic = this.artwork();
+      return graphic.replace('<svg ', `<svg width="${size.width}" height="${size.height}" `);
+    },
+
+    artwork() {
       // The 7-segment display is the one component whose parts light
       // independently, so its art is built per node rather than taken from
       // the registry. Colours still come from CSS, via .seg and .seg-on.
@@ -190,152 +242,92 @@ export default {
 </script>
 
 <style scoped>
-.module {
-  /* Size comes from getModuleStyle(), which reads MODULE_DEFAULT_SIZE in
-     sim.js -- keep it there so the art, the ports and the box agree. */
-  position: absolute;
+.circuit-node {
   cursor: move;
-  user-select: none;
-  transition: transform 0.1s ease, box-shadow 0.2s ease, filter 0.15s ease;
-  z-index: 10;
 }
 
-/* State-driven fill. Custom properties inherit into the inline SVG, so these
-   repaint the art without re-rendering or rewriting any markup. */
-.module-state-filled {
+/* An invisible shape that takes pointer events, so the gaps inside a
+   symbol's box can be clicked and dragged just like the symbol itself. */
+.grab-area {
+  fill: transparent;
+  stroke: none;
+}
+
+/* State-driven fill. Custom properties inherit into the nested symbol, so
+   these repaint the art without rewriting any markup. */
+.state-filled {
   --gate-fill: var(--gate-fill-off);
 }
 
-.module-state-filled.module-state-on {
+.state-filled.state-on {
   --gate-fill: var(--gate-fill-on);
 }
 
-.module-selected {
+.is-selected {
   filter: drop-shadow(0 0 6px var(--module-selected-glow));
-  z-index: 11;
 }
 
-.module-body {
-  width: 100%;
-  height: 100%;
+.node-label {
+  pointer-events: none;
 }
 
-.module-label {
-  position: absolute;
-  white-space: nowrap;
+.node-label-box {
+  fill: var(--side-detail-bg, rgba(255, 255, 255, 0.9));
+  stroke: var(--side-detail-border, #ccc);
+  stroke-width: 1;
+}
+
+.node-label-text {
+  fill: var(--side-title-color, #444);
+  font-family: Arial, Helvetica, sans-serif;
   font-size: 12px;
   font-weight: 600;
-  color: var(--side-title-color, #444);
-  background: var(--side-detail-bg, rgba(255, 255, 255, 0.9));
-  border: 1px solid var(--side-detail-border, #ccc);
-  border-radius: 4px;
-  padding: 2px 6px;
-  pointer-events: none;
-  user-select: none;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
-  line-height: 1.3;
-}
-
-.module-label-top {
-  bottom: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  margin-bottom: -3px;
-}
-
-.module-label-right {
-  left: 100%;
-  top: 50%;
-  transform: translateY(-50%);
-  margin-left: 4px;
-}
-
-.module-label-bottom {
-  top: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  margin-top: 4px;
-}
-
-.module-label-left {
-  right: 100%;
-  top: 50%;
-  transform: translateY(-50%);
-  margin-right: 4px;
+  text-anchor: middle;
+  dominant-baseline: central;
 }
 
 .port {
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  background: var(--port-fill);
-  border-radius: 50%;
-  border: 2px solid var(--port-border);
-  cursor: pointer;
-  transition: all 0.15s ease;
-  z-index: 10;
-}
-
-.port::before {
-  content: '';
-  position: absolute;
-  inset: -8px;
-}
-
-.port:hover {
-  background: var(--port-hover);
-  transform: scale(1.3);
-}
-
-.wire-port-module {
-  position: absolute;
-  z-index: 6;
   cursor: pointer;
 }
 
-.wire-port-module::before {
-  content: '';
-  position: absolute;
-  inset: -8px;
+.port-dot {
+  fill: var(--port-fill);
+  stroke: var(--port-border);
+  stroke-width: 2;
+  transition: fill 0.15s ease;
+}
+
+.port:hover .port-dot {
+  fill: var(--port-hover);
+}
+
+.port-invalid .port-dot {
+  fill: var(--port-invalid);
+  stroke: var(--port-invalid-border);
+}
+
+.port-invalid:hover .port-dot {
+  fill: var(--port-invalid-hover);
+}
+
+.wire-port {
+  cursor: pointer;
 }
 
 .wire-port-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--wire-off);
-  border: 2px solid var(--wire-off-border);
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  transition: background 0.15s ease;
+  fill: var(--wire-off);
+  stroke: var(--wire-off-border);
+  stroke-width: 2;
+  transition: fill 0.15s ease;
 }
 
 .wire-port-dot.wire-port-active {
-  background: var(--wire-on);
-  border-color: var(--wire-on-border);
+  fill: var(--wire-on);
+  stroke: var(--wire-on-border);
 }
 
-.wire-port-module.module-selected .wire-port-dot {
-  box-shadow: 0 0 0 3px var(--select-highlight, #2196f3);
-}
-
-.input-port {
-  left: -6px;
-}
-
-.input-port.invalid-input-port {
-  background: var(--port-invalid);
-  border-color: var(--port-invalid-border);
-}
-
-.input-port.invalid-input-port:hover {
-  background: var(--port-invalid-hover);
-  border-color: var(--port-invalid-border);
-}
-
-.output-port {
-  right: -6px;
+.wire-port.is-selected .wire-port-dot {
+  stroke: var(--select-highlight, #2196f3);
+  stroke-width: 3;
 }
 </style>
