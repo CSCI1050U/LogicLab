@@ -1,3 +1,42 @@
+// --- Module geometry contract --------------------------------------------
+// A module is drawn into a box of `Size` CSS pixels, defaulting to
+// MODULE_DEFAULT_SIZE. Its `Graphic` viewBox MUST declare the same width and
+// height as that box (the viewBox origin is free, so content can overhang),
+// which makes one viewBox unit equal one CSS pixel.
+//
+// INPUT_PORTS / OUTPUT_PORTS are expressed in that same space, as the
+// top-left corner of the port dot; add PORT_CENTER_OFFSET to reach its centre,
+// which is the point wires actually attach to.
+//
+// Placement rule: a dot's CENTRE sits on the outline at the point the lead
+// meets the symbol, so it reads as attached rather than floating. The one
+// exception is the output of an inverting gate, which sits tangent just past
+// the bubble -- the inversion mark must stay visible, it is the whole point.
+//
+// Anything drawn OUTSIDE the body (the inversion bubble, XOR's second arc)
+// must be a closed .gate-body shape carrying its own fill, never a bare
+// stroke. A stroke in --gate-stroke is near-invisible against the dark-mode
+// canvas; it is the light fill beside it that makes an outline readable.
+// That is why XOR's arc is a filled band rather than a line.
+//
+// Break the equal-dimensions rule and the SVG letterboxes inside the box while
+// the ports stay put, so the art and its ports drift apart.
+export const MODULE_DEFAULT_SIZE = { width: 100, height: 60 };
+
+// Half of a rendered port dot: .port is 10px wide with a 2px border.
+export const PORT_CENTER_OFFSET = 7;
+// Wire ports render as a smaller .wire-port-dot.
+export const WIRE_PORT_CENTER_OFFSET = 5;
+
+// Built-in module art carries no literal colours: it paints with the
+// --gate-* custom properties defined in App.vue, so themes (and the
+// light/dark toggle) restyle every gate without touching these strings.
+// Custom user modules are the exception -- their colour is per-module data,
+// held in ModuleColor and baked in by buildCustomModuleVisuals().
+export function getModuleSize(moduleDef) {
+  return moduleDef?.Size || MODULE_DEFAULT_SIZE;
+}
+
 // Hashmap of all logic gates with their truth tables and SVG graphics
 // SVG generated with help from GPT-5
 // this file is tha backbone of the website. most functions are contained here (expect for wiring)
@@ -8,15 +47,14 @@ export let TRUTHTABLE = {
       "1": 1
     },
     "Graphic": `
-        <svg viewBox="0 -8 100 60" xmlns="http://www.w3.org/2000/svg">
-          <path d="M18 10 H58 L78 30 L58 50 H18 Z" fill="#e3e3e3ff" stroke="#686868ff" stroke-width="2"/>
-        </svg>
-      `,
+      <svg viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
+        <path class="gate-body" d="M18,10 H58 L78,30 L58,50 H18 Z"/>
+      </svg>
+    `,
     "INPUT_PORTS": [],
-    "OUTPUT_PORTS": [{
-      x: 83,
-      y: 33
-    }],
+    "OUTPUT_PORTS": [
+      { x: 71, y: 23 }
+    ],
     "Categories": ["Basic Gates"]
   },
   "OUT": {
@@ -25,14 +63,13 @@ export let TRUTHTABLE = {
       "1": 1
     },
     "Graphic": `
-        <svg viewBox="0 -8 100 60" xmlns="http://www.w3.org/2000/svg">
-          <path d="M78 10 H38 L18 30 L38 50 H78 Z" fill="#e3e3e3ff" stroke="#686868ff" stroke-width="2"/>
-        </svg>
-      `,
-    "INPUT_PORTS": [{
-      x: 12,
-      y: 33
-    }],
+      <svg viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
+        <path class="gate-body" d="M78,10 H38 L18,30 L38,50 H78 Z"/>
+      </svg>
+    `,
+    "INPUT_PORTS": [
+      { x: 11, y: 23 }
+    ],
     "OUTPUT_PORTS": [],
     "Categories": ["Basic Gates"]
   },
@@ -44,23 +81,17 @@ export let TRUTHTABLE = {
       "1,1": 1
     },
     "Graphic": `
-      <svg viewBox="-10 -8 100 60" xmlns="http://www.w3.org/2000/svg">
-        <path d="M15,10 Q40,30 15,50 Q100,30 15,10 z" fill="#e3e3e3ff" stroke="#388e3c" stroke-width="2"/>
+      <svg viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
+        <path class="gate-body" d="M15,10 C42,11 64,19 72,30 C64,41 42,49 15,50 Q31,30 15,10 Z"/>
       </svg>
     `,
-    "INPUT_PORTS": [{
-        x: 15,
-        y: 14
-      },
-      {
-        x: 15,
-        y: 52
-      }
+    "INPUT_PORTS": [
+      { x: 14, y: 13 },
+      { x: 14, y: 33 }
     ],
-    "OUTPUT_PORTS": [{
-      x: 68,
-      y: 33
-    }],
+    "OUTPUT_PORTS": [
+      { x: 65, y: 23 }
+    ],
     "Categories": ["Basic Gates"]
   },
   "AND": {
@@ -71,23 +102,17 @@ export let TRUTHTABLE = {
       "1,1": 1
     },
     "Graphic": `
-      <svg viewBox="-5 -8 100 60" xmlns="http://www.w3.org/2000/svg">
-        <path d="M20,10 h30 a20,20 0 0,1 0,40 h-30 z" fill="#e3e3e3ff" stroke="#1e88e5" stroke-width="2"/>
+      <svg viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
+        <path class="gate-body" d="M20,10 H50 A20,20 0 0 1 50,50 H20 Z"/>
       </svg>
     `,
-    "INPUT_PORTS": [{
-        x: 16,
-        y: 20
-      },
-      {
-        x: 16,
-        y: 46
-      }
+    "INPUT_PORTS": [
+      { x: 13, y: 13 },
+      { x: 13, y: 33 }
     ],
-    "OUTPUT_PORTS": [{
-      x: 74,
-      y: 33
-    }],
+    "OUTPUT_PORTS": [
+      { x: 63, y: 23 }
+    ],
     "Categories": ["Basic Gates"]
   },
   "NAND": {
@@ -98,24 +123,18 @@ export let TRUTHTABLE = {
       "1,1": 0
     },
     "Graphic": `
-      <svg viewBox="0 -8 100 60" xmlns="http://www.w3.org/2000/svg">
-        <path d="M20,10 h30 a20,20 0 0,1 0,40 h-30 z" fill="#e3e3e3ff" stroke="#ad1457" stroke-width="2"/>
-        <circle cx="75" cy="30" r="5" fill="#e3e3e3ff" stroke="#ad1457" stroke-width="2"/>
+      <svg viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
+        <path class="gate-body" d="M20,10 H50 A20,20 0 0 1 50,50 H20 Z"/>
+        <circle class="gate-body" cx="75" cy="30" r="5"/>
       </svg>
     `,
-    "INPUT_PORTS": [{
-        x: 11,
-        y: 20
-      },
-      {
-        x: 11,
-        y: 46
-      }
+    "INPUT_PORTS": [
+      { x: 13, y: 13 },
+      { x: 13, y: 33 }
     ],
-    "OUTPUT_PORTS": [{
-      x: 80,
-      y: 33
-    }],
+    "OUTPUT_PORTS": [
+      { x: 78, y: 23 }
+    ],
     "Categories": ["Basic Gates"]
   },
   "NOR": {
@@ -126,24 +145,18 @@ export let TRUTHTABLE = {
       "1,1": 0
     },
     "Graphic": `
-      <svg viewBox="-5 -8 100 60" xmlns="http://www.w3.org/2000/svg">
-        <path d="M15,10 Q40,30 15,50 Q100,30 15,10 z" fill="#e3e3e3ff" stroke="#6a1b9a" stroke-width="2"/>
-        <circle cx="62" cy="30" r="5" fill="#e3e3e3ff" stroke="#6a1b9a" stroke-width="2"/>
+      <svg viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
+        <path class="gate-body" d="M15,10 C42,11 64,19 72,30 C64,41 42,49 15,50 Q31,30 15,10 Z"/>
+        <circle class="gate-body" cx="77" cy="30" r="5"/>
       </svg>
     `,
-    "INPUT_PORTS": [{
-        x: 15,
-        y: 14
-      },
-      {
-        x: 15,
-        y: 52
-      }
+    "INPUT_PORTS": [
+      { x: 14, y: 13 },
+      { x: 14, y: 33 }
     ],
-    "OUTPUT_PORTS": [{
-      x: 72,
-      y: 33
-    }],
+    "OUTPUT_PORTS": [
+      { x: 80, y: 23 }
+    ],
     "Categories": ["Basic Gates"]
   },
   "XOR": {
@@ -154,24 +167,18 @@ export let TRUTHTABLE = {
       "1,1": 0
     },
     "Graphic": `
-      <svg viewBox="-10 -8 100 60" xmlns="http://www.w3.org/2000/svg">
-        <path d="M20,10 Q45,30 20,50 Q100,30 20,10 z" fill="#e3e3e3ff" stroke="#fbc02d" stroke-width="2"/>
-        <path d="M14,10 Q39,30 14,50" fill="none" stroke="#fbc02d" stroke-width="2"/>
+      <svg viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
+        <path class="gate-body" d="M15,10 C42,11 64,19 72,30 C64,41 42,49 15,50 Q31,30 15,10 Z"/>
+        <path class="gate-body" d="M5,10 Q21,30 5,50 L10,50 Q26,30 10,10 Z"/>
       </svg>
     `,
-    "INPUT_PORTS": [{
-        x: 15,
-        y: 14
-      },
-      {
-        x: 15,
-        y: 52
-      }
+    "INPUT_PORTS": [
+      { x: 4, y: 13 },
+      { x: 4, y: 33 }
     ],
-    "OUTPUT_PORTS": [{
-      x: 70,
-      y: 33
-    }],
+    "OUTPUT_PORTS": [
+      { x: 65, y: 23 }
+    ],
     "Categories": ["Basic Gates"]
   },
   "XNOR": {
@@ -182,25 +189,19 @@ export let TRUTHTABLE = {
       "1,1": 1
     },
     "Graphic": `
-      <svg viewBox="-5 -8 100 60" xmlns="http://www.w3.org/2000/svg">
-        <path d="M20,10 Q45,30 20,50 Q100,30 20,10 z" fill="#e3e3e3ff" stroke="#bf3e3eff" stroke-width="2"/>
-        <path d="M14,10 Q39,30 14,50" fill="none" stroke="#bf3e3eff" stroke-width="2"/>
-        <circle cx="65" cy="30" r="5" fill="#e3e3e3ff" stroke="#bf3e3eff" stroke-width="2"/>
+      <svg viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
+        <path class="gate-body" d="M15,10 C42,11 64,19 72,30 C64,41 42,49 15,50 Q31,30 15,10 Z"/>
+        <path class="gate-body" d="M5,10 Q21,30 5,50 L10,50 Q26,30 10,10 Z"/>
+        <circle class="gate-body" cx="77" cy="30" r="5"/>
       </svg>
     `,
-    "INPUT_PORTS": [{
-        x: 13,
-        y: 14
-      },
-      {
-        x: 13,
-        y: 52
-      }
+    "INPUT_PORTS": [
+      { x: 4, y: 13 },
+      { x: 4, y: 33 }
     ],
-    "OUTPUT_PORTS": [{
-      x: 75,
-      y: 33
-    }],
+    "OUTPUT_PORTS": [
+      { x: 80, y: 23 }
+    ],
     "Categories": ["Basic Gates"]
   },
   "NOT": {
@@ -209,19 +210,17 @@ export let TRUTHTABLE = {
       "1": 0
     },
     "Graphic": `
-      <svg viewBox="0 -8 100 60" xmlns="http://www.w3.org/2000/svg">
-        <polygon points="25,10 75,30 25,50" fill="#e3e3e3ff" stroke="#f57c00" stroke-width="2"/>
-        <circle cx="82" cy="30" r="5" fill="#e3e3e3ff" stroke="#f57c00" stroke-width="2"/>
+      <svg viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
+        <path class="gate-body" d="M25,10 L68,30 L25,50 Z"/>
+        <circle class="gate-body" cx="73" cy="30" r="5"/>
       </svg>
     `,
-    "INPUT_PORTS": [{
-      x: 15,
-      y: 33
-    }],
-    "OUTPUT_PORTS": [{
-      x: 87,
-      y: 33
-    }],
+    "INPUT_PORTS": [
+      { x: 18, y: 23 }
+    ],
+    "OUTPUT_PORTS": [
+      { x: 76, y: 23 }
+    ],
     "Categories": ["Basic Gates"]
   },
   "CLOCK": {
@@ -230,38 +229,37 @@ export let TRUTHTABLE = {
       "1": 1
     },
     "Graphic": `
-      <svg viewBox="0 -8 100 60" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="50" cy="25" r="22" fill="#e3e3e3ff" stroke="#777777" stroke-width="2"/>
-        <path d="M32 25 Q38 15, 44 25 T56 25 T68 25" stroke="#777777" stroke-width="2" fill="none"/>
+      <svg viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
+        <circle class="gate-body" cx="50" cy="30" r="20"/>
+        <path class="gate-line" d="M36,30 Q41,21 46,30 T56,30 T66,30"/>
       </svg>
     `,
     "INPUT_PORTS": [],
-    "OUTPUT_PORTS": [{
-      x: 70,
-      y: 25
-    }],
+    "OUTPUT_PORTS": [
+      { x: 63, y: 23 }
+    ],
     "Categories": ["Advanced Components"]
   },
   "7SEG": {
     "Logic": null,
     "Graphic": `
       <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
-        <rect x="10" y="8" width="100" height="104" rx="6" fill="#909090" stroke="#aaa" stroke-width="2"/>
-        <polygon points="38,20 43,16 77,16 82,20 77,24 43,24" fill="#404040"/>
-        <polygon points="84,22 89,26 87,50 82,54 77,50 79,26" fill="#404040"/>
-        <polygon points="84,58 89,62 87,86 82,90 77,86 79,62" fill="#404040"/>
-        <polygon points="38,92 43,88 77,88 82,92 77,96 43,96" fill="#404040"/>
-        <polygon points="36,58 41,62 39,86 34,90 29,86 31,62" fill="#404040"/>
-        <polygon points="36,22 41,26 39,50 34,54 29,50 31,26" fill="#404040"/>
-        <polygon points="38,56 43,52 77,52 82,56 77,60 43,60" fill="#404040"/>
+        <rect class="seg-bezel" x="10" y="8" width="100" height="104" rx="6"/>
+        <polygon class="seg" points="38,20 43,16 77,16 82,20 77,24 43,24"/>
+        <polygon class="seg" points="84,22 89,26 87,50 82,54 77,50 79,26"/>
+        <polygon class="seg" points="84,58 89,62 87,86 82,90 77,86 79,62"/>
+        <polygon class="seg" points="38,92 43,88 77,88 82,92 77,96 43,96"/>
+        <polygon class="seg" points="36,58 41,62 39,86 34,90 29,86 31,62"/>
+        <polygon class="seg" points="36,22 41,26 39,50 34,54 29,50 31,26"/>
+        <polygon class="seg" points="38,56 43,52 77,52 82,56 77,60 43,60"/>
       </svg>
     `,
     "Size": { width: 120, height: 120 },
     "INPUT_PORTS": [
-      { x: -3, y: 22 },
-      { x: -3, y: 52 },
-      { x: -3, y: 82 },
-      { x: -3, y: 112 }
+      { x: 3, y: 14 },
+      { x: 3, y: 40 },
+      { x: 3, y: 66 },
+      { x: 3, y: 92 }
     ],
     "OUTPUT_PORTS": [],
     "Categories": ["Advanced Components"]
@@ -273,7 +271,7 @@ export let TRUTHTABLE = {
     },
     "Graphic": `
       <svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="8" cy="8" r="5" fill="#b0b0b0" stroke="#666" stroke-width="1.5"/>
+        <circle class="wire-port-body" cx="8" cy="8" r="5"/>
       </svg>
     `,
     "Size": { width: 16, height: 16 },
@@ -526,7 +524,9 @@ function getPortScreenPos(moduleKey, portIndex, portType) {
   const port = ports[portIndex];
   if (!port) return null;
 
-  const anchorOffset = TRUTHTABLE[module.Truth]?.isWirePort ? 5 : 7;
+  const anchorOffset = TRUTHTABLE[module.Truth]?.isWirePort
+    ? WIRE_PORT_CENTER_OFFSET
+    : PORT_CENTER_OFFSET;
 
   return worldToScreen(
     module.Position.x + port.x + anchorOffset,
@@ -1043,11 +1043,15 @@ function lightenColor(color, amount = 0.6) {
   return `#${newR.toString(16).padStart(2, '0')}${newG.toString(16).padStart(2, '0')}${newB.toString(16).padStart(2, '0')}`;
 }
 
+const DEFAULT_MODULE_COLOR = '#455a64';
+
+// Custom modules store their colour explicitly. The regex only still matters
+// for modules saved before ModuleColor existed; built-in gates paint with
+// var(--gate-stroke) and deliberately fall through to the default.
 function extractModuleColor(moduleDef) {
   if (moduleDef?.ModuleColor) return moduleDef.ModuleColor;
-  const graphic = moduleDef?.Graphic || '';
-  const match = graphic.match(/stroke="(#[0-9a-fA-F]{6})"/);
-  return match ? match[1] : '#455a64';
+  const match = (moduleDef?.Graphic || '').match(/stroke="(#[0-9a-fA-F]{6})"/);
+  return match ? match[1] : DEFAULT_MODULE_COLOR;
 }
 
 function buildCustomModuleVisuals(moduleName, numInputs, numOutputs, moduleColor = '#455a64') {
@@ -1108,7 +1112,7 @@ function buildCustomModuleVisuals(moduleName, numInputs, numOutputs, moduleColor
 
   const graphic = `
   <svg viewBox="${svgMinX} ${svgTopY} ${svgWidth} ${svgHeight}" xmlns="http://www.w3.org/2000/svg">
-    <path d="${shapePath}" fill="${fillColor}" stroke="${moduleColor}" stroke-width="2"/>
+    <path class="gate-body" style="fill:${fillColor};stroke:${moduleColor}" d="${shapePath}"/>
     <text x="${textCenterX}" y="${centerY + 3}" text-anchor="middle" font-size="9" fill="#263238" font-family="Arial, sans-serif" font-weight="500">${moduleName}</text>
   </svg>
   `;
@@ -1117,9 +1121,11 @@ function buildCustomModuleVisuals(moduleName, numInputs, numOutputs, moduleColor
     graphic,
     inputPorts,
     outputPorts,
+    // Must match the viewBox above exactly, or the art letterboxes away from
+    // its ports -- see the module geometry contract at the top of this file.
     size: {
       width: svgWidth,
-      height: Math.max(60, svgHeight)
+      height: svgHeight
     }
   };
 }
@@ -1906,13 +1912,39 @@ export function resolve_node(node) {
   }
 }
 
+// --- Clock timing ---------------------------------------------------------
+// One simulate() tick is one gate delay, so a clock that inverted every tick
+// would have a period of two gate delays -- faster than any latch built from
+// gates can settle, which leaves flip-flops in illegal states. A clock
+// instead holds each level for HalfPeriod ticks.
+//
+// The default must clear the deepest feedback path a student is likely to
+// build. A NAND gated D latch is three gates deep and a master-slave D
+// flip-flop is six, so eight ticks per level leaves room for both.
+export const CLOCK_DEFAULT_HALF_PERIOD = 8;
+
+// Per-instance, so one circuit can carry clocks at different rates. Both
+// fields live on the node, so they survive export, import and localStorage
+// along with the rest of the system.
+function advanceClock(clockNode) {
+  const halfPeriod = Math.max(1, Math.round(Number(clockNode["HalfPeriod"]) || CLOCK_DEFAULT_HALF_PERIOD));
+  const phase = (Number(clockNode["Phase"]) || 0) + 1;
+
+  if (phase >= halfPeriod) {
+    clockNode["Phase"] = 0;
+    clockNode["State"] = clockNode["State"] === 1 ? 0 : 1;
+  } else {
+    clockNode["Phase"] = phase;
+  }
+}
+
 export function simulate() {
   const activeSystem = getActiveSystem();
   const activeNodes = getActiveCurrentNodes();
   
   for (const node in activeSystem) {
     if (activeSystem[node]["Truth"] === "CLOCK") {
-      activeSystem[node]["State"] = activeSystem[node]["State"] === 1 ? 0 : 1;
+      advanceClock(activeSystem[node]);
     }
   }
   

@@ -180,6 +180,49 @@ export default {
 <style>
 /* === LIGHT MODE (default) CSS VARIABLES === */
 :root {
+  /* Module / gate rendering.
+     Built-in gate art in sim.js paints with these -- one ink for every gate,
+     so the symbol's SHAPE carries its identity, the way it does on paper.
+     Colour is reserved for what actually changes: logic state, selection,
+     errors. */
+  --gate-fill: #e3e3e3;
+  --gate-stroke: #37474f;
+  --gate-stroke-width: 2;
+  --gate-fill-off: #e6e6e6;
+  --gate-fill-on: #4caf50;
+
+  /* Ports and wires.
+     Colour on these means logic state and nothing else -- that is what the
+     uniform gate ink buys us. */
+  --port-fill: #777777;
+  --port-border: #555555;
+  --port-hover: #4caf50;
+  --port-invalid: #e53935;
+  --port-invalid-border: #b71c1c;
+  --port-invalid-hover: #ef5350;
+  --wire-off: #777777;
+  --wire-off-border: #555555;
+  --wire-on: #4caf50;
+  --wire-on-border: #388e3c;
+  --wire-preview: #4caf50;
+  --wire-midpoint-fill: #4caf50;
+  --wire-midpoint-stroke: #2e7d32;
+  --wire-branch-fill: #999999;
+  --wire-branch-stroke: #666666;
+  --world-border: #bbbbbb;
+  --world-outside-fill: rgba(0, 0, 0, 0.08);
+  --module-selected-glow: rgba(102, 109, 102, 0.8);
+
+  /* Seven-segment display */
+  --seg-bezel: #909090;
+  --seg-bezel-edge: #aaaaaa;
+  --seg-off: #404040;
+  --seg-on: #ff2222;
+
+  /* Wire ports */
+  --wire-port-fill: #b0b0b0;
+  --wire-port-stroke: #666666;
+
   /* Canvas / layout */
   --bg-body: #353535;
   --bg-canvas-section: #666;
@@ -280,6 +323,42 @@ export default {
 
 /* === DARK MODE CSS VARIABLES === */
 :root.dark {
+  /* Module / gate rendering */
+  --gate-fill: #c8ccd4;
+  --gate-stroke: #1a1a2e;
+  --gate-stroke-width: 2;
+  --gate-fill-off: #c8ccd4;
+  --gate-fill-on: #5ddb6a;
+
+  --port-fill: #8a8aa0;
+  --port-border: #3a3a55;
+  --port-hover: #5ddb6a;
+  --port-invalid: #ff5f56;
+  --port-invalid-border: #8c1d18;
+  --port-invalid-hover: #ff8077;
+  --wire-off: #8a8aa0;
+  --wire-off-border: #3a3a55;
+  --wire-on: #5ddb6a;
+  --wire-on-border: #2e7d32;
+  --wire-preview: #5ddb6a;
+  --wire-midpoint-fill: #5ddb6a;
+  --wire-midpoint-stroke: #1b5e20;
+  --wire-branch-fill: #9a9ab5;
+  --wire-branch-stroke: #4a4a66;
+  --world-border: #555555;
+  --world-outside-fill: rgba(0, 0, 0, 0.35);
+  --module-selected-glow: rgba(140, 200, 255, 0.85);
+
+  /* Seven-segment display */
+  --seg-bezel: #6d6d82;
+  --seg-bezel-edge: #8a8aa0;
+  --seg-off: #2e2e40;
+  --seg-on: #ff4444;
+
+  /* Wire ports */
+  --wire-port-fill: #8a8aa0;
+  --wire-port-stroke: #3a3a55;
+
   --bg-body: #1a1a2e;
   --bg-canvas-section: #1e1e2e;
   --bg-canvas: #252538;
@@ -369,6 +448,41 @@ export default {
 
   --trash-bg: #2a2a48;
   --trash-border: #3a3a60;
+}
+
+/* === MODULE ART ===
+   Gate SVGs in sim.js carry geometry only -- every colour comes from here, so
+   a theme restyles the whole component set without touching the markup.
+   These rules must stay in this unscoped block: the art is injected with
+   v-html, so it never receives a scoped component attribute. */
+.gate-body {
+  fill: var(--gate-fill);
+  stroke: var(--gate-stroke);
+  stroke-width: var(--gate-stroke-width);
+  stroke-linejoin: round;
+}
+
+/* Open strokes: the clock waveform. */
+.gate-line {
+  fill: none;
+  stroke: var(--gate-stroke);
+  stroke-width: var(--gate-stroke-width);
+  stroke-linecap: round;
+}
+
+.seg-bezel {
+  fill: var(--seg-bezel);
+  stroke: var(--seg-bezel-edge);
+  stroke-width: var(--gate-stroke-width);
+}
+
+.seg { fill: var(--seg-off); }
+.seg-on { fill: var(--seg-on); }
+
+.wire-port-body {
+  fill: var(--wire-port-fill);
+  stroke: var(--wire-port-stroke);
+  stroke-width: 1.5;
 }
 
 html, body, #app {

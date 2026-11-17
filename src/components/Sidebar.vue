@@ -21,6 +21,28 @@
         Toggle Input
       </button>
 
+      <div
+        v-if="selectedModule.Truth === 'CLOCK'"
+        class="clock-control"
+      >
+        <label for="clock-steps">Steps per level</label>
+        <input
+          id="clock-steps"
+          type="number"
+          min="1"
+          max="99"
+          step="1"
+          class="clock-steps-input"
+          :value="clockSteps"
+          @input="setClockSteps($event.target.value)"
+        />
+        <p class="clock-hint">
+          The clock holds each value, 0 and then 1, for this many simulation
+          steps. One step is one gate delay. Raise this number if a circuit you
+          built from gates does not have enough time to settle.
+        </p>
+      </div>
+
       <button
         v-if="isCreatedModule"
         @click="editModule"
@@ -105,7 +127,8 @@ import {
   createEditTab,
   setSelectedModule,
   deleteModuleAndConnections,
-  setModuleLabel
+  setModuleLabel,
+  CLOCK_DEFAULT_HALF_PERIOD
 } from '../sim.js';
 
 export default {
@@ -129,6 +152,10 @@ export default {
     isWirePort() {
       if (!this.selectedModule) return false;
       return !!TRUTHTABLE[this.selectedModule.Truth]?.isWirePort;
+    },
+    clockSteps() {
+      if (!this.selectedModule || this.selectedModule.Truth !== 'CLOCK') return CLOCK_DEFAULT_HALF_PERIOD;
+      return this.selectedModule.HalfPeriod ?? CLOCK_DEFAULT_HALF_PERIOD;
     },
     labelSides() {
       return ['top', 'right', 'bottom', 'left'];
@@ -176,6 +203,21 @@ export default {
         refreshCanvas();
         this.$forceUpdate();
       }
+    },
+
+    setClockSteps(value) {
+      if (!this.selectedModule || this.selectedModule.Truth !== 'CLOCK') return;
+
+      const parsed = Math.round(Number(value));
+      if (!Number.isFinite(parsed)) return;
+
+      this.selectedModule.HalfPeriod = Math.max(1, Math.min(99, parsed));
+      // Restart the count, so the change takes effect from the next step
+      // rather than part way through the level the clock is already holding.
+      this.selectedModule.Phase = 0;
+
+      refreshCanvas();
+      this.$forceUpdate();
     },
 
     editModule() {
@@ -362,6 +404,36 @@ button.active {
 
 button:active {
   transform: translateY(0) scale(0.98);
+}
+
+.clock-control {
+  margin-top: 12px;
+  text-align: left;
+}
+
+.clock-control label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.clock-steps-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  font-size: 13px;
+  border: 2px solid var(--side-detail-border);
+  border-radius: 6px;
+  background: var(--side-detail-bg);
+  color: inherit;
+}
+
+.clock-hint {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  opacity: 0.75;
 }
 
 .toggle-btn {

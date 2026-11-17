@@ -112,7 +112,7 @@
           :width="worldBorderRect.w"
           :height="worldBorderRect.h"
           fill="none"
-          :stroke="darkMode ? '#555' : '#bbb'"
+          class="world-border"
           stroke-width="3"
           stroke-dasharray="12,6"
           pointer-events="none"
@@ -121,7 +121,7 @@
         <path
           :d="outsideBorderPath"
           fill-rule="evenodd"
-          :fill="darkMode ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.08)'"
+          class="world-outside"
           pointer-events="none"
         />
         <g
@@ -131,7 +131,7 @@
         >
           <path
             :d="wire.path"
-            :stroke="wire.color"
+            :class="['wire-path', { 'wire-path-active': wire.active }]"
             :stroke-width="wireStrokeWidth"
             fill="none"
             stroke-linecap="round"
@@ -166,8 +166,6 @@
             :cx="wire.midX"
             :cy="wire.midY"
             :r="midpointControlRadius"
-            fill="#4caf50"
-            stroke="#2e7d32"
             :stroke-width="midpointControlStrokeWidth"
             class="midpoint-control"
             @mouseenter="onWireHover(wire.wireId, $event)"
@@ -181,8 +179,6 @@
             :cx="wire.cursorDot.x"
             :cy="wire.cursorDot.y"
             r="5"
-            fill="#999"
-            stroke="#666"
             stroke-width="1"
             class="branch-dot"
             @mouseenter="onWireHover(wire.wireId, $event)"
@@ -194,7 +190,7 @@
         <path
           v-if="wireState.draggingWire"
           :d="computePreviewPath()"
-          stroke="#4caf50"
+          class="wire-preview"
           :stroke-width="wireStrokeWidth"
           fill="none"
           stroke-linecap="round"
@@ -210,7 +206,11 @@
         <div
           v-if="!TRUTHTABLE[module.Truth]?.isWirePort"
           class="module"
-          :class="{ 'module-selected': selectedModuleKey === key }"
+          :class="{
+            'module-selected': selectedModuleKey === key,
+            'module-state-filled': isStateFilled(module),
+            'module-state-on': module.State === 1
+          }"
           :style="getModuleStyle(module)"
           @pointerdown="startMove(key, $event)"
           @click="moduleSelected(key, $event)"
@@ -305,7 +305,8 @@ import {
   refreshCanvas,
   setZoomSmooth,
   snapToGrid,
-  getWiresToPort
+  getWiresToPort,
+  getModuleSize
 } from "../sim.js";
 import { getAllRenderedWires } from "../wireRenderer.js";
 import {
@@ -545,10 +546,9 @@ export default {
       const rect = this.$refs.canvas.getBoundingClientRect();
       
       // Account for the module's size divided by 2 to center it
-      // Use custom Size if available, otherwise default 100x60
-      const moduleDef = this.TRUTHTABLE[moduleName];
-      const moduleHalfW = (moduleDef?.Size?.width || 100) / 2;
-      const moduleHalfH = (moduleDef?.Size?.height || 60) / 2;
+      const moduleSize = getModuleSize(this.TRUTHTABLE[moduleName]);
+      const moduleHalfW = moduleSize.width / 2;
+      const moduleHalfH = moduleSize.height / 2;
       
       const screenX = e.clientX - rect.left;
       const screenY = e.clientY - rect.top;
@@ -632,9 +632,9 @@ export default {
       const canvasRect = this.$refs.canvas.getBoundingClientRect();
 
       const module = this.SYSTEM[this.activeKey];
-      const moduleDef = this.TRUTHTABLE[module.Truth] || {};
-      const moduleWidth = moduleDef.Size?.width || 100;
-      const moduleHeight = moduleDef.Size?.height || 60;
+      const moduleSize = getModuleSize(this.TRUTHTABLE[module.Truth]);
+      const moduleWidth = moduleSize.width;
+      const moduleHeight = moduleSize.height;
       
       const screenX = (worldX + this.CANVAS_VIEW.panX) * this.CANVAS_VIEW.zoom;
       const screenY = (worldY + this.CANVAS_VIEW.panY) * this.CANVAS_VIEW.zoom;
@@ -852,11 +852,9 @@ export default {
         transformOrigin: '0 0'
       };
 
-      const moduleDef = this.TRUTHTABLE[module.Truth];
-      if (moduleDef?.Size) {
-        style.width = moduleDef.Size.width + 'px';
-        style.height = moduleDef.Size.height + 'px';
-      }
+      const moduleSize = getModuleSize(this.TRUTHTABLE[module.Truth]);
+      style.width = moduleSize.width + 'px';
+      style.height = moduleSize.height + 'px';
 
       return style;
     },
@@ -873,56 +871,34 @@ export default {
       return this.TRUTHTABLE[module.Truth]?.OUTPUT_PORTS || [];
     },
 
-    // TODO: probably a better way than hardcoding graphics
+    // IN / OUT / CLOCK show their logic state as a fill. That is done in CSS
+    // via .module-state-filled / .module-state-on overriding --gate-fill, so
+    // the art itself stays single-sourced in TRUTHTABLE.
+    isStateFilled(module) {
+      return ["IN", "OUT", "CLOCK"].includes(module.Truth);
+    },
+
     getModuleGraphic(module) {
-      let svg = this.TRUTHTABLE[module.Truth]?.Graphic || "";
-      if (module.Truth === "IN") {
-        const fillColor = module.State === 1 ? "#4caf50" : "#e6e6e6";
-        svg = `
-          <svg viewBox="-10 -8 100 60" xmlns="http://www.w3.org/2000/svg">
-            <path d="M18 10 H58 L78 30 L58 50 H18 Z" fill="${fillColor}" stroke="#5c5c5c" stroke-width="2"/>
-          </svg>
-        `;
-      }
-      if (module.Truth === "OUT") {
-        const fillColor = module.State === 1 ? "#4caf50" : "#e6e6e6";
-        svg = `
-          <svg viewBox="0 -8 100 60" xmlns="http://www.w3.org/2000/svg">
-             <path d="M78 10 H38 L18 30 L38 50 H78 Z" fill="${fillColor}" stroke="#5c5c5c" stroke-width="2"/>
-          </svg>
-        `;
-      }
-      if (module.Truth === "CLOCK") {
-        const fillColor = module.State === 1 ? "#4caf50" : "#e6e6e6";
-        const strokeColor = "#777777";
-        svg = `
-          <svg viewBox="0 -8 100 60" xmlns="http://www.w3.org/2000/svg">
-            <circle cx="50" cy="25" r="22" fill="${fillColor}" stroke="${strokeColor}" stroke-width="2"/>
-            <path d="M32 25 Q38 15, 44 25 T56 25 T68 25" stroke="${strokeColor}" stroke-width="2" fill="none"/>
+      // 7SEG is the one module whose parts are lit independently, so its art
+      // is built per render. Colours still come from CSS, via .seg / .seg-on.
+      if (module.Truth === "7SEG") {
+        const seg = Array.isArray(module.State) ? module.State : [0, 0, 0, 0, 0, 0, 0];
+        const on = i => (seg[i] === 1 ? " seg-on" : "");
+        return `
+          <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+            <rect class="seg-bezel" x="10" y="8" width="100" height="104" rx="6"/>
+            <polygon class="seg${on(0)}" points="38,20 43,16 77,16 82,20 77,24 43,24"/>
+            <polygon class="seg${on(1)}" points="84,22 89,26 87,50 82,54 77,50 79,26"/>
+            <polygon class="seg${on(2)}" points="84,58 89,62 87,86 82,90 77,86 79,62"/>
+            <polygon class="seg${on(3)}" points="38,92 43,88 77,88 82,92 77,96 43,96"/>
+            <polygon class="seg${on(4)}" points="36,58 41,62 39,86 34,90 29,86 31,62"/>
+            <polygon class="seg${on(5)}" points="36,22 41,26 39,50 34,54 29,50 31,26"/>
+            <polygon class="seg${on(6)}" points="38,56 43,52 77,52 82,56 77,60 43,60"/>
           </svg>
         `;
       }
 
-      // This looks really bad
-      if (module.Truth === "7SEG") {
-        const seg = Array.isArray(module.State) ? module.State : [0,0,0,0,0,0,0];
-        const on = "#ff2222";
-        const off = "#404040";
-        const c = seg.map(s => s === 1 ? on : off);
-        svg = `
-          <svg viewBox="0 0 120 150" xmlns="http://www.w3.org/2000/svg">
-            <rect x="10" y="10" width="100" height="130" rx="6" fill="#909090" stroke="#aaa" stroke-width="2"/>
-            <polygon points="38,25 43,20 77,20 82,25 77,30 43,30" fill="${c[0]}"/>
-            <polygon points="84,28 89,33 87,62 82,67 77,62 79,33" fill="${c[1]}"/>
-            <polygon points="84,73 89,78 87,107 82,112 77,107 79,78" fill="${c[2]}"/>
-            <polygon points="38,115 43,110 77,110 82,115 77,120 43,120" fill="${c[3]}"/>
-            <polygon points="36,73 41,78 39,107 34,112 29,107 31,78" fill="${c[4]}"/>
-            <polygon points="36,28 41,33 39,62 34,67 29,62 31,33" fill="${c[5]}"/>
-            <polygon points="38,70 43,65 77,65 82,70 77,75 43,75" fill="${c[6]}"/>
-          </svg>
-        `;
-      }
-      return svg;
+      return this.TRUTHTABLE[module.Truth]?.Graphic || "";
     },
 
     getLabelSide(module) {
@@ -1316,17 +1292,27 @@ export default {
 }
 
 .module {
+  /* Size comes from getModuleStyle(), which reads MODULE_DEFAULT_SIZE in
+     sim.js -- keep it there so the art, the ports and the box agree. */
   position: absolute;
-  width: 100px;
-  height: 60px;
   cursor: move;
   user-select: none;
   transition: transform 0.1s ease, box-shadow 0.2s ease, filter 0.15s ease;
   z-index: 10;
 }
 
+/* State-driven fill. Custom properties inherit into the inline SVG, so these
+   repaint the art without re-rendering or rewriting any markup. */
+.module-state-filled {
+  --gate-fill: var(--gate-fill-off);
+}
+
+.module-state-filled.module-state-on {
+  --gate-fill: var(--gate-fill-on);
+}
+
 .module-selected {
-  filter: drop-shadow(0 0 6px rgba(102, 109, 102, 0.8));
+  filter: drop-shadow(0 0 6px var(--module-selected-glow));
   z-index: 11;
 }
 
@@ -1383,9 +1369,9 @@ export default {
   position: absolute;
   width: 10px;
   height: 10px;
-  background: #777;
+  background: var(--port-fill);
   border-radius: 50%;
-  border: 2px solid #555;
+  border: 2px solid var(--port-border);
   cursor: pointer;
   transition: all 0.15s ease;
   z-index: 10;
@@ -1398,12 +1384,43 @@ export default {
 }
 
 .port:hover {
-  background: #4caf50;
+  background: var(--port-hover);
   transform: scale(1.3);
 }
 
 .wire-group {
   pointer-events: none;
+}
+
+/* Wire colour is logic state. */
+.wire-path {
+  stroke: var(--wire-off);
+}
+
+.wire-path.wire-path-active {
+  stroke: var(--wire-on);
+}
+
+.wire-preview {
+  stroke: var(--wire-preview);
+}
+
+.midpoint-control {
+  fill: var(--wire-midpoint-fill);
+  stroke: var(--wire-midpoint-stroke);
+}
+
+.branch-dot {
+  fill: var(--wire-branch-fill);
+  stroke: var(--wire-branch-stroke);
+}
+
+.world-border {
+  stroke: var(--world-border);
+}
+
+.world-outside {
+  fill: var(--world-outside-fill);
 }
 
 .wire-group path {
@@ -1441,8 +1458,8 @@ export default {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--wire-off, #888);
-  border: 2px solid var(--wire-off-border, #555);
+  background: var(--wire-off);
+  border: 2px solid var(--wire-off-border);
   position: absolute;
   top: 50%;
   left: 50%;
@@ -1451,8 +1468,8 @@ export default {
 }
 
 .wire-port-dot.wire-port-active {
-  background: var(--wire-on, #4caf50);
-  border-color: var(--wire-on-border, #388e3c);
+  background: var(--wire-on);
+  border-color: var(--wire-on-border);
 }
 
 .wire-port-module.module-selected .wire-port-dot {
@@ -1490,13 +1507,13 @@ export default {
 }
 
 .input-port.invalid-input-port {
-  background: #e53935;
-  border-color: #b71c1c;
+  background: var(--port-invalid);
+  border-color: var(--port-invalid-border);
 }
 
 .input-port.invalid-input-port:hover {
-  background: #ef5350;
-  border-color: #b71c1c;
+  background: var(--port-invalid-hover);
+  border-color: var(--port-invalid-border);
 }
 
 .output-port {

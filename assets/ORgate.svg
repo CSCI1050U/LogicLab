@@ -1,0 +1,16 @@
+<!-- Standalone preview only. The canonical gate art lives in src/sim.js,
+     which carries geometry alone and takes its colours from the --gate-*
+     custom properties in src/App.vue. The <style> below just mirrors the
+     light-theme defaults so this file renders on its own. -->
+<svg viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
+  <style>
+    :root { --gate-fill: #e3e3e3; --gate-stroke: #37474f; --gate-stroke-width: 2; }
+    .gate-body {
+      fill: var(--gate-fill);
+      stroke: var(--gate-stroke);
+      stroke-width: var(--gate-stroke-width);
+      stroke-linejoin: round;
+    }
+  </style>
+  <path class="gate-body" d="M15,10 C42,11 64,19 72,30 C64,41 42,49 15,50 Q31,30 15,10 Z"/>
+</svg>

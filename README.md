@@ -7,7 +7,7 @@ For my honours thesis, I have made an educational website that simulates the beh
 - Interactive drag-and-drop canvas for logic modules
 - Built-in gates/components:
 	- `IN`, `OUT`, `NOT`, `AND`, `OR`, `NAND`, `NOR`, `XOR`, `XNOR`
-	- `CLOCK`
+	- `CLOCK` (adjustable rate: set how many simulation steps it holds each value)
 	- `7SEG` (4-bit to 7-segment decoder visualization)
 - Wire system with port-based connections and movible midpoint
 - Multi-tab workspace with tab rename/create/delete
@@ -47,6 +47,14 @@ src/
 		Create.vue               # Create/edit module modal
 		ToastNotification.vue    # Toast messages
 	testsim.py                 # Legacy Python simulation prototype/reference
+tests/
+	setup.js                   # Browser globals, so the engine can run under Node
+	helpers.js                 # Circuit-building helpers for tests
+	gates.test.js              # Truth tables for every built-in gate
+	sequential.test.js         # Latches, feedback timing, the clock
+	flipflop.test.js           # Master-slave D flip-flop, clock divider
+	modules.test.js            # Custom modules, nesting, per-instance state
+	persistence.test.js        # Settings survive save and reload
 ```
 
 ## Getting Started
@@ -83,6 +91,47 @@ Build output goes to `dist/`.
 ```bash
 npm run preview
 ```
+
+## Running the Tests
+
+```bash
+npm test
+```
+
+The tests drive `src/sim.js` directly under Node's built-in test runner, so
+there is nothing extra to install. `tests/setup.js` supplies the few browser
+globals the engine touches at import time.
+
+Tests describe circuits by naming each node and saying what feeds each of its
+input ports:
+
+```js
+const c = circuit({
+  A:   ['IN'],
+  B:   ['IN'],
+  SUM: ['XOR', { 0: 'A', 1: 'B' }],
+  O:   ['OUT', { 0: 'SUM' }],
+});
+
+c.set({ A: 1, B: 0 }).settle();
+c.state('O');   // => 1
+```
+
+`settle()` runs until nothing changes and reports whether the circuit reached a
+stable state, which is how a working latch is told apart from an oscillator.
+
+## Simulation Timing
+
+One simulation step is one gate delay. A gate reads its inputs and updates its
+output once per step, so a signal takes one step to cross each gate it passes
+through.
+
+This matters for circuits that feed their own output back to their input, such
+as latches and flip-flops. The clock must stay at each value long enough for
+the feedback loop to settle, or the circuit never reaches a stable state. Each
+`CLOCK` therefore holds its value for a set number of steps, eight by default,
+which is enough for a master-slave D flip-flop built from NAND gates. Select a
+clock on the canvas to change its rate.
 
 ## How to Use
 

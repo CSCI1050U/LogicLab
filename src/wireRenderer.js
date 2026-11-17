@@ -168,7 +168,8 @@ export function computeRenderedWire(wire, system, truthTable, canvasView, isHove
   const tgtPos = getInputPortScreenPos(wire.target.moduleKey, wire.target.portIndex, system, truthTable, canvasView);
   if (!srcPos || !tgtPos) return null;
 
-  const color = isSourcePortActive(wire, system) ? "#4caf50" : "#777";
+  // State only -- the colour for it lives in CSS (.wire-path / .wire-path-active).
+  const active = isSourcePortActive(wire, system);
 
   const result = generateOrthogonalPath(srcPos.x, srcPos.y, tgtPos.x, tgtPos.y, (wire.midXOffset || 0) * canvasView.zoom, canvasView.zoom);
 
@@ -181,7 +182,7 @@ export function computeRenderedWire(wire, system, truthTable, canvasView, isHove
   return {
     wireId: wire.id,
     path: result.path,
-    color,
+    active,
     midX: result.midX,
     midY: result.midY,
     segments: result.segments,
