@@ -23,6 +23,7 @@ history, and continues from it with the changes needed for classroom use.
 - Built-in gates/components:
 	- `IN`, `OUT`, `NOT`, `AND`, `OR`, `NAND`, `NOR`, `XOR`, `XNOR`
 	- `CLOCK` (adjustable rate: set how many simulation steps it holds each value)
+	- `DLATCH`, `DFF`, `JKFF`, `TFF` (latches and flip-flops, ready made)
 	- `7SEG` (4-bit to 7-segment decoder visualization)
 - Wire system with port-based connections and movible midpoint
 - Multi-tab workspace with tab rename/create/delete
@@ -50,7 +51,9 @@ history, and continues from it with the changes needed for classroom use.
 src/
 	App.vue                    # Main vue file
 	main.js                    # App entry + localStorage load
-	sim.js                     # Core simulation/state engine (tabs, wires, modules, I/O)
+	sim.js                     # Component registry, evaluation, tabs, wires, I/O
+	signal.js                  # Three-valued signal logic, on its own
+	primitives.js              # Latches and flip-flops, and how they are drawn
 	wireInteraction.js         # Wire drag/drop/branch/midpoint interaction logic
 	wireRenderer.js            # Wire geometry + rendering helpers
 	style.css
@@ -70,6 +73,8 @@ tests/
 	flipflop.test.js           # Master-slave D flip-flop, clock divider
 	modules.test.js            # Custom modules, nesting, per-instance state
 	equivalence.test.js        # A module behaves like the circuit it came from
+	primitives.test.js         # Latches and flip-flops
+	geometry.test.js           # Every component's artwork matches its ports
 	unknown.test.js            # Unknown signals and how they spread
 	persistence.test.js        # Settings survive save and reload
 ```
@@ -155,6 +160,36 @@ contents are stepped one gate delay at a time just like gates on the canvas. A
 module is a drawn box around a circuit, not a shortcut past its delay. So a
 circuit built from deep modules needs more steps to settle than one built from
 bare gates, and a clock driving it may need its step count raised.
+
+## Latches and Flip-flops
+
+Students still build a latch out of gates, because that is the lesson. Once
+they have, nothing is gained by rebuilding it from gates every time a register
+or a counter needs one, so the palette carries them ready made:
+
+| Component | Inputs | Behaviour |
+|---|---|---|
+| `DLATCH` | D, E | Transparent while E is high, holds while E is low |
+| `DFF` | D, CLK, R | Captures D on the rising clock edge |
+| `JKFF` | J, K, CLK, R | Hold, set, clear or toggle on the rising edge |
+| `TFF` | T, CLK, R | Toggles on the rising edge while T is high |
+
+Each drives Q and its complement.
+
+The `R` input is an asynchronous reset: it clears the flip-flop straight away,
+without waiting for a clock edge. It is there because a flip-flop needs a way
+to be given a starting value. One wired to toggle takes its input from its own
+output, so nothing in the circuit ever says what it should start as, and
+without a reset it stays unknown forever. Real flip-flops have reset lines for
+exactly this reason.
+
+Leaving `R` unwired leaves it unknown, which means the flip-flop cannot tell
+whether it is being cleared, so what it holds is unknown too. Wire it to a
+switch, or to anything that drives it low.
+
+These components are not built from gates internally. They respond in one
+step, so they do not need a clock slow enough for a feedback loop to settle,
+which makes them the dependable choice once the gate-level lesson is done.
 
 ## Unknown Signals
 

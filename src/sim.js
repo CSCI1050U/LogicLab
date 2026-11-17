@@ -31,9 +31,21 @@ import {
   statesEqual,
   risingEdge,
 } from './signal.js';
+import { SEQUENTIAL_PRIMITIVES } from './primitives.js';
 
 // Re-exported so callers can reach the signal vocabulary through sim.js.
 export { UNKNOWN, isUnknown, normalizeSignal, invertSignal, lookupLogic, risingEdge };
+
+// The order categories appear in the component palette. A component whose
+// category is not listed here still shows up, after these; listing one only
+// fixes where it sits. Kept beside the registry so adding a component with a
+// new category needs no change in the palette.
+export const CATEGORY_ORDER = [
+  'Basic Gates',
+  'Latches and Flip-flops',
+  'Advanced Components',
+  'Custom Modules',
+];
 
 export const MODULE_DEFAULT_SIZE = { width: 100, height: 60 };
 
@@ -1970,6 +1982,11 @@ export function computeNodeState(nodeKey) {
 // functions exist.
 TRUTHTABLE["CLOCK"].Behaviour = clockBehaviour;
 TRUTHTABLE["7SEG"].Behaviour = sevenSegmentBehaviour;
+
+// Latches and flip-flops, which live in their own file because they are
+// ordinary registry entries and need nothing from here. Each brings its own
+// behaviour, so the simulator treats them exactly like any other component.
+Object.assign(TRUTHTABLE, SEQUENTIAL_PRIMITIVES);
 
 /** Write a computed result back into the live system. */
 function commitNodeState(node, next) {

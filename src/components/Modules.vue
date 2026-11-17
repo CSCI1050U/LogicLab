@@ -95,7 +95,7 @@
 </template>
 
 <script>
-import { TRUTHTABLE, registerModuleUpdateCallback, CANVAS_VIEW, createEditTab, deleteCustomModuleEverywhere } from "../sim.js";
+import { TRUTHTABLE, CATEGORY_ORDER, registerModuleUpdateCallback, CANVAS_VIEW, createEditTab, deleteCustomModuleEverywhere } from "../sim.js";
 
 export default {
   name: "Modules",
@@ -113,7 +113,20 @@ export default {
   },
   computed: {
     availableCategories() {
-      return ["All", "Basic Gates", "Custom Modules", "Advanced Components"];
+      // Taken from the components themselves, so registering one with a new
+      // category gives it a tab without editing this list.
+      const present = new Set();
+      Object.values(this.moduleSvgs).forEach((module) => {
+        if (module.isWirePort) return;
+        (module.Categories || []).forEach((category) => present.add(category));
+      });
+
+      const known = CATEGORY_ORDER.filter((category) => present.has(category));
+      const rest = [...present]
+        .filter((category) => !CATEGORY_ORDER.includes(category))
+        .sort();
+
+      return ["All", ...known, ...rest];
     },
     
     filteredModules() {
@@ -128,10 +141,15 @@ export default {
     },
     
     filteredModulesArray() {
-      const getPriority = (module) =>
-        module?.Categories?.includes("Basic Gates") ? 0 :
-        this.isCustomModule(module) ? 1 :
-        module?.Categories?.includes("Advanced Components") ? 2 : 3;
+      // Sorted by the declared category order, so the palette reads the
+      // way the course does: gates, then the parts built from them.
+      const getPriority = (module) => {
+        const categories = module?.Categories || [];
+        for (let i = 0; i < CATEGORY_ORDER.length; i++) {
+          if (categories.includes(CATEGORY_ORDER[i])) return i;
+        }
+        return CATEGORY_ORDER.length;
+      };
 
       return Object.entries(this.filteredModules).sort(([, a], [, b]) =>
         this.selectedCategory === "All" ? getPriority(a) - getPriority(b) : 0

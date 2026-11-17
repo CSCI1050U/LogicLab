@@ -464,7 +464,39 @@ export default {
   stroke-linejoin: round;
 }
 
-/* Open strokes: the clock waveform. */
+/* Pin names and component names inside boxed components such as the
+   flip-flops. Sized in viewBox units, which are CSS pixels at 100% zoom. */
+.gate-pin-label {
+  fill: var(--gate-stroke);
+  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 500;
+}
+
+.gate-name {
+  fill: var(--gate-stroke);
+  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+/* The bar over a negated pin name, such as Q-bar. Thinner than the symbol
+   outlines so it reads as a bar rather than a stroke of the letter. */
+.gate-overbar {
+  fill: none;
+  stroke: var(--gate-stroke);
+  stroke-width: 1.3;
+  stroke-linecap: butt;
+}
+
+/* The rule under a boxed component's name. */
+.gate-divider {
+  fill: none;
+  stroke: var(--gate-stroke);
+  stroke-width: 1;
+  opacity: 0.4;
+}
+
+/* Open strokes: the clock waveform, and pin overbars. */
 .gate-line {
   fill: none;
   stroke: var(--gate-stroke);
