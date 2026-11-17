@@ -124,69 +124,22 @@
           class="world-outside"
           pointer-events="none"
         />
-        <g
+        <CircuitWire
           v-for="wire in getRenderedWires()"
           :key="'wire-' + wire.wireId"
-          class="wire-group"
-        >
-          <path
-            :d="wire.path"
-            :class="['wire-path', { 'wire-path-active': wire.active, 'wire-path-unknown': wire.unknown }]"
-            :stroke-width="wireStrokeWidth"
-            fill="none"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-          <path
-            :d="wire.path"
-            stroke="transparent"
-            :stroke-width="wireHitStrokeWidth"
-            fill="none"
-            :style="{ 'pointer-events': 'stroke' }"
-            @mouseenter="onWireHover(wire.wireId, $event)"
-            @mousemove="onWireMouseMove(wire.wireId, $event)"
-            @mouseleave="onWireLeave(wire.wireId)"
-          />
-          <!-- midpoint of the wire NOTE: still shows up when not being hovered over somtimes -->
-          <circle
-            v-if="wireState.hoveredWireId === wire.wireId || (wireState.draggingMidpoint && wireState.draggingMidpoint.wireId === wire.wireId)"
-            :cx="wire.midX"
-            :cy="wire.midY"
-            r="14"
-            fill="transparent"
-            class="midpoint-hit-area"
-            @mouseenter="onWireHover(wire.wireId, $event)"
-            @mousemove="onWireMouseMove(wire.wireId, $event)"
-            @mouseleave="onWireLeave(wire.wireId)"
-            @pointerdown.stop="onMidpointDrag(wire.wireId, $event)"
-          />
-          <!-- Midpoint control dot -->
-          <circle
-            v-if="isMidpointHovered(wire)"
-            :cx="wire.midX"
-            :cy="wire.midY"
-            :r="midpointControlRadius"
-            :stroke-width="midpointControlStrokeWidth"
-            class="midpoint-control"
-            @mouseenter="onWireHover(wire.wireId, $event)"
-            @mousemove="onWireMouseMove(wire.wireId, $event)"
-            @mouseleave="onWireLeave(wire.wireId)"
-            @pointerdown.stop="onMidpointDrag(wire.wireId, $event)"
-          />
-          <!-- dot for branching NOTE: also shows up when not being hovered over -->
-          <circle
-            v-if="wire.cursorDot"
-            :cx="wire.cursorDot.x"
-            :cy="wire.cursorDot.y"
-            r="5"
-            stroke-width="1"
-            class="branch-dot"
-            @mouseenter="onWireHover(wire.wireId, $event)"
-            @mousemove="onWireMouseMove(wire.wireId, $event)"
-            @mouseleave="onWireLeave(wire.wireId)"
-            @pointerdown.stop="onBranchDrag(wire.wireId, wire.cursorDot.t, $event)"
-          />
-        </g>
+          :wire="wire"
+          :active="isWireActive(wire)"
+          :midpoint-hovered="isMidpointHovered(wire)"
+          :stroke-width="wireStrokeWidth"
+          :hit-stroke-width="wireHitStrokeWidth"
+          :control-radius="midpointControlRadius"
+          :control-stroke-width="midpointControlStrokeWidth"
+          @hover="onWireHover"
+          @move="onWireMouseMove"
+          @leave="onWireLeave"
+          @midpoint-down="onMidpointDrag"
+          @branch-down="onBranchDrag"
+        />
         <path
           v-if="wireState.draggingWire"
           :d="computePreviewPath()"
@@ -200,61 +153,22 @@
         />
       </svg>
 
-      <!-- Modules -->
-      <template v-for="(module, key) in SYSTEM" :key="key">
-        <!-- Regular modules (non wire-ports) -->
-        <div
-          v-if="!TRUTHTABLE[module.Truth]?.isWirePort"
-          class="module"
-          :class="{
-            'module-selected': selectedModuleKey === key,
-            'module-state-filled': isStateFilled(module),
-            'module-state-on': module.State === 1
-          }"
-          :style="getModuleStyle(module)"
-          @pointerdown="startMove(key, $event)"
-          @click="moduleSelected(key, $event)"
-        >
-          <div
-            v-if="module.Label"
-            class="module-label"
-            :class="`module-label-${getLabelSide(module)}`"
-          >
-            {{ module.Label }}
-          </div>
-          <div class="module-body" v-html="getModuleGraphic(module)"></div>
-
-          <div
-            v-for="(port, index) in getInputPorts(module)"
-            :key="'in-' + index"
-            :class="['port', 'input-port', { 'invalid-input-port': isInputPortInvalid(key, index) }]"
-            @pointerdown.stop="onInputPortDown(key, index, $event)"
-            @pointerup.stop="onWireDrop(key, index, $event)"
-            :style="{ left: port.x + 'px', top: port.y + 'px' }"
-          ></div>
-
-          <div
-            v-for="(port, index) in getOutputPorts(module)"
-            :key="'out-' + index"
-            class="port output-port"
-            @pointerdown.stop="onPortDrag(key, index, $event)"
-            :style="{ left: port.x + 'px', top: port.y + 'px' }"
-          ></div>
-        </div>
-
-        <!-- Wire port  -->
-        <div
-          v-else-if="TRUTHTABLE[module.Truth]?.isWirePort"
-          class="wire-port-module"
-          :class="{ 'module-selected': selectedModuleKey === key }"
-          :style="getWirePortStyle(module)"
-          @pointerdown.stop="onWirePortDown(key, $event)"
-          @pointerup.stop="onWirePortUp(key, $event)"
-          @click.stop="moduleSelected(key, $event)"
-        >
-          <div class="wire-port-dot" :class="{ 'wire-port-active': module.State === 1 }"></div>
-        </div>
-      </template>
+      <!-- Placed components -->
+      <CircuitNode
+        v-for="(module, key) in SYSTEM"
+        :key="key"
+        :node-key="key"
+        :module="module"
+        :canvas-view="CANVAS_VIEW"
+        :selected="selectedModuleKey === key"
+        @move-start="startMove"
+        @select="moduleSelected"
+        @input-port-down="onInputPortDown"
+        @wire-drop="onWireDrop"
+        @output-port-down="onPortDrag"
+        @wire-port-down="onWirePortDown"
+        @wire-port-up="onWirePortUp"
+      />
 
       <div class="trash-zone" ref="trashZone">
         Delete
@@ -326,8 +240,12 @@ import {
   clearHoveredWire
 } from "../wireInteraction.js";
 
+import CircuitNode from "./CircuitNode.vue";
+import CircuitWire from "./CircuitWire.vue";
+
 export default {
   name: "CanvasArea",
+  components: { CircuitNode, CircuitWire },
   props: {
     darkMode: {
       type: Boolean,
@@ -754,6 +672,12 @@ export default {
       this.$forceUpdate();
     },
 
+    /** The pointer is on this wire, or its midpoint is being dragged. */
+    isWireActive(wire) {
+      return this.wireState.hoveredWireId === wire.wireId
+        || this.wireState.draggingMidpoint?.wireId === wire.wireId;
+    },
+
     isMidpointHovered(wire) {
       if (this.wireState.draggingMidpoint?.wireId === wire.wireId) return true;
       if (this.wireState.hoveredWireId !== wire.wireId || !this.wireState.hoverMousePos) return false;
@@ -784,18 +708,6 @@ export default {
 
     // Wire port
 
-    getWirePortStyle(module) {
-      const screenX = (module.Position.x + this.CANVAS_VIEW.panX) * this.CANVAS_VIEW.zoom;
-      const screenY = (module.Position.y + this.CANVAS_VIEW.panY) * this.CANVAS_VIEW.zoom;
-      return {
-        left: screenX + 'px',
-        top: screenY + 'px',
-        transform: `scale(${this.CANVAS_VIEW.zoom})`,
-        transformOrigin: '0 0',
-        width: '16px',
-        height: '16px'
-      };
-    },
 
     onWirePortDown(key, e) {
       if (e.shiftKey) {
@@ -841,73 +753,12 @@ export default {
       }
     },
 
-    getModuleStyle(module) {
-      const screenX = (module.Position.x + this.CANVAS_VIEW.panX) * this.CANVAS_VIEW.zoom;
-      const screenY = (module.Position.y + this.CANVAS_VIEW.panY) * this.CANVAS_VIEW.zoom;
-      
-      const style = {
-        left: screenX + 'px',
-        top: screenY + 'px',
-        transform: `scale(${this.CANVAS_VIEW.zoom})`,
-        transformOrigin: '0 0'
-      };
 
-      const moduleSize = getModuleSize(this.TRUTHTABLE[module.Truth]);
-      style.width = moduleSize.width + 'px';
-      style.height = moduleSize.height + 'px';
 
-      return style;
-    },
 
-    getInputPorts(module) {
-      return this.TRUTHTABLE[module.Truth]?.INPUT_PORTS || [];
-    },
 
-    isInputPortInvalid(moduleKey, portIndex) {
-      return getWiresToPort(moduleKey, portIndex).length > 1;
-    },
 
-    getOutputPorts(module) {
-      return this.TRUTHTABLE[module.Truth]?.OUTPUT_PORTS || [];
-    },
 
-    // IN / OUT / CLOCK show their logic state as a fill. That is done in CSS
-    // via .module-state-filled / .module-state-on overriding --gate-fill, so
-    // the art itself stays single-sourced in TRUTHTABLE.
-    isStateFilled(module) {
-      return ["IN", "OUT", "CLOCK"].includes(module.Truth);
-    },
-
-    getModuleGraphic(module) {
-      // 7SEG is the one module whose parts are lit independently, so its art
-      // is built per render. Colours still come from CSS, via .seg / .seg-on.
-      if (module.Truth === "7SEG") {
-        const seg = Array.isArray(module.State) ? module.State : [0, 0, 0, 0, 0, 0, 0];
-        const on = i => (seg[i] === 1 ? " seg-on" : "");
-        return `
-          <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
-            <rect class="seg-bezel" x="10" y="8" width="100" height="104" rx="6"/>
-            <polygon class="seg${on(0)}" points="38,20 43,16 77,16 82,20 77,24 43,24"/>
-            <polygon class="seg${on(1)}" points="84,22 89,26 87,50 82,54 77,50 79,26"/>
-            <polygon class="seg${on(2)}" points="84,58 89,62 87,86 82,90 77,86 79,62"/>
-            <polygon class="seg${on(3)}" points="38,92 43,88 77,88 82,92 77,96 43,96"/>
-            <polygon class="seg${on(4)}" points="36,58 41,62 39,86 34,90 29,86 31,62"/>
-            <polygon class="seg${on(5)}" points="36,22 41,26 39,50 34,54 29,50 31,26"/>
-            <polygon class="seg${on(6)}" points="38,56 43,52 77,52 82,56 77,60 43,60"/>
-          </svg>
-        `;
-      }
-
-      return this.TRUTHTABLE[module.Truth]?.Graphic || "";
-    },
-
-    getLabelSide(module) {
-      const side = module?.LabelSide;
-      if (side === 'top' || side === 'right' || side === 'bottom' || side === 'left') {
-        return side;
-      }
-      return 'top';
-    },
 
     startCanvasPan(e) {
       if (this.activeKey || this.wireState.draggingWire || this.wireState.draggingMidpoint) {
@@ -1291,136 +1142,28 @@ export default {
   color: var(--tab-color-hover);
 }
 
-.module {
-  /* Size comes from getModuleStyle(), which reads MODULE_DEFAULT_SIZE in
-     sim.js -- keep it there so the art, the ports and the box agree. */
-  position: absolute;
-  cursor: move;
-  user-select: none;
-  transition: transform 0.1s ease, box-shadow 0.2s ease, filter 0.15s ease;
-  z-index: 10;
-}
 
-/* State-driven fill. Custom properties inherit into the inline SVG, so these
-   repaint the art without re-rendering or rewriting any markup. */
-.module-state-filled {
-  --gate-fill: var(--gate-fill-off);
-}
 
-.module-state-filled.module-state-on {
-  --gate-fill: var(--gate-fill-on);
-}
 
-.module-selected {
-  filter: drop-shadow(0 0 6px var(--module-selected-glow));
-  z-index: 11;
-}
 
-.module-body {
-  width: 100%;
-  height: 100%;
-}
 
-.module-label {
-  position: absolute;
-  white-space: nowrap;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--side-title-color, #444);
-  background: var(--side-detail-bg, rgba(255, 255, 255, 0.9));
-  border: 1px solid var(--side-detail-border, #ccc);
-  border-radius: 4px;
-  padding: 2px 6px;
-  pointer-events: none;
-  user-select: none;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
-  line-height: 1.3;
-}
 
-.module-label-top {
-  bottom: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  margin-bottom: -3px;
-}
 
-.module-label-right {
-  left: 100%;
-  top: 50%;
-  transform: translateY(-50%);
-  margin-left: 4px;
-}
 
-.module-label-bottom {
-  top: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  margin-top: 4px;
-}
 
-.module-label-left {
-  right: 100%;
-  top: 50%;
-  transform: translateY(-50%);
-  margin-right: 4px;
-}
 
-.port {
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  background: var(--port-fill);
-  border-radius: 50%;
-  border: 2px solid var(--port-border);
-  cursor: pointer;
-  transition: all 0.15s ease;
-  z-index: 10;
-}
 
-.port::before {
-  content: '';
-  position: absolute;
-  inset: -8px;
-}
 
-.port:hover {
-  background: var(--port-hover);
-  transform: scale(1.3);
-}
 
-.wire-group {
-  pointer-events: none;
-}
 
-/* Wire colour is logic state. */
-.wire-path {
-  stroke: var(--wire-off);
-}
 
-.wire-path.wire-path-active {
-  stroke: var(--wire-on);
-}
 
-/* Nothing is driving this wire yet. Dashed as well as coloured, so it still
-   reads as different without relying on telling the colours apart. */
-.wire-path.wire-path-unknown {
-  stroke: var(--wire-unknown);
-  stroke-dasharray: 6 5;
-}
 
 .wire-preview {
   stroke: var(--wire-preview);
 }
 
-.midpoint-control {
-  fill: var(--wire-midpoint-fill);
-  stroke: var(--wire-midpoint-stroke);
-}
 
-.branch-dot {
-  fill: var(--wire-branch-fill);
-  stroke: var(--wire-branch-stroke);
-}
 
 .world-border {
   stroke: var(--world-border);
@@ -1430,71 +1173,16 @@ export default {
   fill: var(--world-outside-fill);
 }
 
-.wire-group path {
-  pointer-events: stroke;
-}
 
-.midpoint-control {
-  cursor: pointer;
-  transition: all 0.15s ease;
-  pointer-events: auto;
-}
 
-.midpoint-hit-area {
-  pointer-events: auto;
-  cursor: ew-resize;
-}
 
-.midpoint-control:hover {
-  cursor: pointer;
-}
 
-.wire-port-module {
-  position: absolute;
-  z-index: 6;
-  cursor: pointer;
-}
 
-.wire-port-module::before {
-  content: '';
-  position: absolute;
-  inset: -8px;
-}
 
-.wire-port-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--wire-off);
-  border: 2px solid var(--wire-off-border);
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  transition: background 0.15s ease;
-}
 
-.wire-port-dot.wire-port-active {
-  background: var(--wire-on);
-  border-color: var(--wire-on-border);
-}
 
-.wire-port-module.module-selected .wire-port-dot {
-  box-shadow: 0 0 0 3px var(--select-highlight, #2196f3);
-}
 
-.branch-dot {
-  cursor: crosshair;
-  transition: all 0.1s ease;
-  pointer-events: auto;
-  opacity: 0.7;
-}
 
-.branch-dot:hover {
-  r: 7;
-  opacity: 1;
-  cursor: crosshair;
-}
 
 .stem-dot {
   cursor: grab;
@@ -1509,23 +1197,9 @@ export default {
   cursor: grab;
 }
 
-.input-port {
-  left: -6px;
-}
 
-.input-port.invalid-input-port {
-  background: var(--port-invalid);
-  border-color: var(--port-invalid-border);
-}
 
-.input-port.invalid-input-port:hover {
-  background: var(--port-invalid-hover);
-  border-color: var(--port-invalid-border);
-}
 
-.output-port {
-  right: -6px;
-}
 
 .trash-zone {
   position: absolute;
