@@ -21,6 +21,20 @@
 //
 // Break the equal-dimensions rule and the SVG letterboxes inside the box while
 // the ports stay put, so the art and its ports drift apart.
+import {
+  UNKNOWN,
+  isUnknown,
+  normalizeSignal,
+  invertSignal,
+  tuple,
+  lookupLogic,
+  statesEqual,
+  risingEdge,
+} from './signal.js';
+
+// Re-exported so callers can reach the signal vocabulary through sim.js.
+export { UNKNOWN, isUnknown, normalizeSignal, invertSignal, lookupLogic, risingEdge };
+
 export const MODULE_DEFAULT_SIZE = { width: 100, height: 60 };
 
 // Half of a rendered port dot: .port is 10px wide with a 2px border.
@@ -224,6 +238,8 @@ export let TRUTHTABLE = {
     "Categories": ["Basic Gates"]
   },
   "CLOCK": {
+    // Set at the bottom of this file, once the behaviours are defined.
+    "Behaviour": null,
     "Logic": {
       "0": 0,
       "1": 1
@@ -241,6 +257,7 @@ export let TRUTHTABLE = {
     "Categories": ["Advanced Components"]
   },
   "7SEG": {
+    "Behaviour": null,
     "Logic": null,
     "Graphic": `
       <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
@@ -1656,76 +1673,14 @@ export function importData(file) {
   reader.readAsText(file);
 }
 
-function tuple(arr) {
-  return arr.join(",");
-}
-
-// A wire can carry three things: a low signal, a high signal, or nothing
-// known at all. A signal is unknown when nothing drives it -- an input port
-// with no wire, or a latch that has not been set or reset since the circuit
-// powered up. Collapsing that case to 0, as a two-value simulator must,
-// reports a confident answer where the hardware has none.
-export const UNKNOWN = 'x';
-
-export function isUnknown(value) {
-  return value === UNKNOWN;
-}
-
-function normalizeSignal(value) {
-  if (value === 1 || value === '1') return 1;
-  if (value === 0 || value === '0') return 0;
-  return UNKNOWN;
-}
-
-/**
- * Read a gate's output from its truth table, allowing unknown inputs.
- *
- * Each unknown input is tried as both 0 and 1. If every combination gives
- * the same output then that output is certain in spite of the unknown: an
- * AND gate with one input low is low whatever the other input does. If the
- * combinations disagree, the output is genuinely unknown.
- *
- * A combination with no table entry means the gate was asked for something
- * its truth table does not define, which is also unknown rather than 0.
- */
-function lookupLogic(logic, inputs) {
-  const unknownPositions = [];
-  inputs.forEach((value, index) => {
-    if (value === UNKNOWN) unknownPositions.push(index);
-  });
-
-  if (unknownPositions.length === 0) {
-    const output = logic[tuple(inputs)];
-    return output === undefined ? UNKNOWN : output;
-  }
-
-  // 2^n combinations, so stop enumerating long before that gets expensive.
-  if (unknownPositions.length > 8) return UNKNOWN;
-
-  let agreed;
-  const combinations = 1 << unknownPositions.length;
-
-  for (let mask = 0; mask < combinations; mask++) {
-    const trial = inputs.slice();
-    unknownPositions.forEach((position, bit) => {
-      trial[position] = (mask >> bit) & 1;
-    });
-
-    const output = logic[tuple(trial)];
-    if (output === undefined) return UNKNOWN;
-
-    if (agreed === undefined) agreed = output;
-    else if (agreed !== output) return UNKNOWN;
-  }
-
-  return agreed === undefined ? UNKNOWN : agreed;
-}
-
 /**
  * Collect a node's input signals, one per input port.
  *
  * Ports are filled by position, so port 2 lands at index 2 whatever order
  * the wires were drawn in, and any port left without a wire stays unknown.
+ *
+ * Lives here rather than in signal.js because it needs the registry to know
+ * how many input ports a component has.
  */
 function gatherInputs(nodeData, system, moduleDef) {
   const portCount = (moduleDef?.INPUT_PORTS || []).length;
@@ -1782,74 +1737,6 @@ function decode7Segment(inputs) {
   ];
   
   return (val >= 0 && val <= 15) ? segMap[val] : [0,0,0,0,0,0,0];
-}
-
-/** Compare two signal values, either of which may be a multi-output array. */
-function statesEqual(a, b) {
-  if (Array.isArray(a) || Array.isArray(b)) {
-    if (!Array.isArray(a) || !Array.isArray(b)) return false;
-    return a.length === b.length && a.every((v, i) => v === b[i]);
-  }
-  return a === b;
-}
-
-/**
- * Work out one node inside a module's sub-circuit, without writing anything.
- *
- * The mirror of computeNodeState() for nodes one level down. Returns null
- * when there is nothing to work out.
- */
-function computeLocalNodeState(node, localSystem) {
-  const moduleName = localSystem[node]["Truth"];
-  const moduleDef = TRUTHTABLE[moduleName];
-
-  if (moduleName === "CLOCK") {
-    // A clock inside a module runs on its own timer, exactly as one on the
-    // top-level canvas does.
-    return nextClockState(localSystem[node]);
-  }
-
-  // 7-segment display: decode 4-bit BCD to 7 segment pattern
-  if (moduleName === "7SEG") {
-    const inputs = [UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN];
-    for (const i of localSystem[node]["Inputs"]) {
-      const portIdx = i.toPort !== undefined ? i.toPort : 0;
-      if (portIdx >= 0 && portIdx < 4) {
-        if (localSystem[i.key]) {
-          inputs[portIdx] = normalizeSignal(localSystem[i.key]["State"]);
-        }
-      }
-    }
-    return { State: decode7Segment(inputs) };
-  }
-
-  // Handle custom modules with subsystems (nested modules)
-  if (moduleDef && moduleDef.Subsystem) {
-    const previousState = localSystem[node]["InternalState"] || null;
-    const result = resolve_subsystem(
-      node,
-      moduleDef.Subsystem,
-      moduleDef.InputNodes,
-      moduleDef.OutputNodes,
-      previousState,
-      localSystem
-    );
-    return { State: result.outputs, InternalState: result.newState, busy: result.busy };
-  }
-
-  // Handle basic logic gates
-  if (moduleDef && moduleDef["Logic"]) {
-    const hasInputPorts = (moduleDef["INPUT_PORTS"] || []).length > 0;
-
-    if (!hasInputPorts) {
-      return { State: normalizeSignal(localSystem[node]["State"]) };
-    }
-
-    const inputs = gatherInputs(localSystem[node], localSystem, moduleDef);
-    return { State: lookupLogic(moduleDef["Logic"], inputs) };
-  }
-
-  return null;
 }
 
 /**
@@ -1921,7 +1808,7 @@ function resolve_subsystem(nodeKey, subsystemDef, inputNodesList, outputNodesLis
   const nextStates = [];
   for (const localKey in localSystem) {
     if (localSystem[localKey]["Truth"] === "IN") continue;
-    nextStates.push([localKey, computeLocalNodeState(localKey, localSystem)]);
+    nextStates.push([localKey, computeNodeIn(localSystem, localKey)]);
   }
 
   // Still busy if anything inside changed, or if anything inside is itself
@@ -1935,11 +1822,8 @@ function resolve_subsystem(nodeKey, subsystemDef, inputNodesList, outputNodesLis
     if (!statesEqual(localSystem[localKey]["State"], next.State)) busy = true;
     if (next.busy) busy = true;
 
-    if (Object.prototype.hasOwnProperty.call(next, "InternalState")) {
-      localSystem[localKey]["InternalState"] = next.InternalState;
-    }
-    if (Object.prototype.hasOwnProperty.call(next, "Phase")) {
-      localSystem[localKey]["Phase"] = next.Phase;
+    if (Object.prototype.hasOwnProperty.call(next, "memory")) {
+      localSystem[localKey]["InternalState"] = next.memory;
     }
     localSystem[localKey]["State"] = next.State;
   }
@@ -1960,89 +1844,132 @@ function resolve_subsystem(nodeKey, subsystemDef, inputNodesList, outputNodesLis
   };
 }
 
-// Work out the 7-segment display's lit segments from its four inputs.
-function compute_7seg(node) {
-  const activeSystem = getActiveSystem();
-  if (!activeSystem[node]) return null;
+// --- Component behaviour --------------------------------------------------
+//
+// A component's behaviour is one function: given the signals arriving at its
+// input ports and whatever it remembered from last step, say what it drives
+// and what it remembers now.
+//
+//   behaviour({ inputs, memory, node, system, nodeKey, definition })
+//     -> { State, memory?, busy? }
+//
+//   inputs   signal per input port, in port order, each 0, 1 or UNKNOWN
+//   memory   what this component returned as `memory` last step, else null
+//   node     the live node, for reading per-instance settings
+//   State    what the component drives: one signal, or an array of them
+//   memory   what to remember for next step; omit to remember nothing
+//   busy     true while the component is still settling internally, which
+//            keeps it being stepped even when nothing feeding it changes
+//
+// Behaviour is the whole of what makes a component a component. Everything
+// else in a registry entry -- ports, artwork, category -- is presentation.
+// A component that needs to remember something returns `memory` and gets it
+// back next step; nothing else has to know that it does.
 
-  // Create array with 4 slots, fill by port position
-  const inputs = [UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN];
-  for (const conn of activeSystem[node]["Inputs"]) {
-    const portIdx = conn.toPort !== undefined ? conn.toPort : 0;
-    if (portIdx >= 0 && portIdx < 4) {
-      const sourceNode = activeSystem[conn.key];
-      if (!sourceNode || sourceNode["State"] == null) {
-        inputs[portIdx] = UNKNOWN;
-        continue;
-      }
-      if (Array.isArray(sourceNode["State"])) {
-        const sourcePortIndex = conn.port || 0;
-        inputs[portIdx] = normalizeSignal(sourceNode["State"][sourcePortIndex]);
-      } else {
-        inputs[portIdx] = normalizeSignal(sourceNode["State"]);
-      }
-    }
-  }
+/** Holds whatever value it was given: an input switch. */
+function sourceBehaviour({ node }) {
+  return { State: normalizeSignal(node.State) };
+}
 
-  return decode7Segment(inputs);
+/** Reads its truth table, allowing unknown inputs. */
+function combinationalBehaviour({ inputs, definition }) {
+  return { State: lookupLogic(definition.Logic, inputs) };
 }
 
 /**
- * Work out what a node's outputs will become, without writing anything.
+ * A free-running clock.
  *
- * Returning the result instead of assigning it is what lets simulate()
- * update every node from the same snapshot of the circuit. Writing straight
- * back into the system would let a signal cross several gates within one
- * step, and would make the result depend on the order the nodes happen to
- * sit in.
- *
- * Returns null when there is nothing to compute, such as an input switch
- * whose value the student sets by hand.
+ * Always reports itself busy, so a clock keeps running whether it sits on
+ * the canvas or inside a custom module.
  */
-export function computeNodeState(node) {
-  const activeSystem = getActiveSystem();
-  if (!activeSystem[node]) return;
+function clockBehaviour({ node, memory }) {
+  const halfPeriod = Math.max(
+    1,
+    Math.round(Number(node.HalfPeriod) || CLOCK_DEFAULT_HALF_PERIOD)
+  );
+  const phase = (Number(memory?.phase) || 0) + 1;
 
-  const type = activeSystem[node]["Truth"];
-  const moduleDef = TRUTHTABLE[type];
-  if (!moduleDef) return null;
-
-  if (type === "7SEG") {
-    return { State: compute_7seg(node) };
+  if (phase >= halfPeriod) {
+    return { State: node.State === 1 ? 0 : 1, memory: { phase: 0 }, busy: true };
   }
+  return { State: normalizeSignal(node.State), memory: { phase }, busy: true };
+}
 
-  if (moduleDef.Subsystem) {
-  
-    const previousState = activeSystem[node]["InternalState"] || null;
+/** A 7-segment display: lights the digit its four bits encode. */
+function sevenSegmentBehaviour({ inputs }) {
+  return { State: decode7Segment(inputs.slice(0, 4)) };
+}
 
-    const result = resolve_subsystem(
-      node,
-      moduleDef.Subsystem,
-      moduleDef.InputNodes,
-      moduleDef.OutputNodes,
-      previousState
-    );
+/** A custom module: advance the circuit saved inside it by one step. */
+function subsystemBehaviour({ system, nodeKey, memory, definition }) {
+  const result = resolve_subsystem(
+    nodeKey,
+    definition.Subsystem,
+    definition.InputNodes,
+    definition.OutputNodes,
+    memory,
+    system
+  );
+  return { State: result.outputs, memory: result.newState, busy: result.busy };
+}
 
-    return { State: result.outputs, InternalState: result.newState, busy: result.busy };
-
-  } 
-  else {
-    const hasInputPorts = (moduleDef?.INPUT_PORTS || []).length > 0;
-
-    // A node with no input ports is a source: an input switch the student
-    // sets by hand, or a clock. Nothing to work out, so it keeps its value.
-    if (!hasInputPorts) {
-      return { State: normalizeSignal(activeSystem[node]["State"]) };
-    }
-
-    if (moduleDef["Logic"]) {
-      const inputs = gatherInputs(activeSystem[node], activeSystem, moduleDef);
-      return { State: lookupLogic(moduleDef["Logic"], inputs) };
-    }
-  }
-
+/**
+ * Which behaviour a registry entry uses.
+ *
+ * A component can name its own with `Behaviour`. Otherwise one is chosen
+ * from what the entry carries, which is what keeps the plain gates working
+ * from nothing but their truth tables.
+ */
+function behaviourFor(definition) {
+  if (typeof definition.Behaviour === 'function') return definition.Behaviour;
+  if (definition.Subsystem) return subsystemBehaviour;
+  if ((definition.INPUT_PORTS || []).length === 0) return sourceBehaviour;
+  if (definition.Logic) return combinationalBehaviour;
   return null;
 }
+
+/**
+ * Work out one node's next value, without writing anything.
+ *
+ * Returning the result instead of assigning it is what lets a step update
+ * every node from the same snapshot of the circuit. Writing straight back
+ * would let a signal cross several gates within one step, and would make
+ * the result depend on the order the nodes happen to sit in.
+ *
+ * The same function serves the top-level canvas and the inside of a custom
+ * module, so a component behaves identically wherever it is placed.
+ *
+ * Returns null when there is nothing to work out.
+ */
+function computeNodeIn(system, nodeKey) {
+  const node = system?.[nodeKey];
+  if (!node) return null;
+
+  const definition = TRUTHTABLE[node["Truth"]];
+  if (!definition) return null;
+
+  const behaviour = behaviourFor(definition);
+  if (!behaviour) return null;
+
+  return behaviour({
+    inputs: gatherInputs(node, system, definition),
+    memory: node["InternalState"] ?? null,
+    node,
+    system,
+    nodeKey,
+    definition,
+  });
+}
+
+export function computeNodeState(nodeKey) {
+  return computeNodeIn(getActiveSystem(), nodeKey);
+}
+
+// The two built-ins that are not plain truth-table gates. Assigned here
+// rather than in the registry literal above, which is declared before these
+// functions exist.
+TRUTHTABLE["CLOCK"].Behaviour = clockBehaviour;
+TRUTHTABLE["7SEG"].Behaviour = sevenSegmentBehaviour;
 
 /** Write a computed result back into the live system. */
 function commitNodeState(node, next) {
@@ -2051,8 +1978,8 @@ function commitNodeState(node, next) {
   const activeSystem = getActiveSystem();
   if (!activeSystem[node]) return;
 
-  if (Object.prototype.hasOwnProperty.call(next, "InternalState")) {
-    activeSystem[node]["InternalState"] = next.InternalState;
+  if (Object.prototype.hasOwnProperty.call(next, "memory")) {
+    activeSystem[node]["InternalState"] = next.memory;
   }
   activeSystem[node]["State"] = next.State;
 }
@@ -2082,15 +2009,6 @@ export const CLOCK_DEFAULT_HALF_PERIOD = 8;
 // Per-instance, so one circuit can carry clocks at different rates. Both
 // fields live on the node, so they survive export, import and localStorage
 // along with the rest of the system.
-function nextClockState(clockNode) {
-  const halfPeriod = Math.max(1, Math.round(Number(clockNode["HalfPeriod"]) || CLOCK_DEFAULT_HALF_PERIOD));
-  const phase = (Number(clockNode["Phase"]) || 0) + 1;
-
-  if (phase >= halfPeriod) {
-    return { Phase: 0, State: clockNode["State"] === 1 ? 0 : 1 };
-  }
-  return { Phase: phase, State: clockNode["State"] };
-}
 
 /**
  * Advance the circuit by one step. One step is one gate delay.
@@ -2108,27 +2026,25 @@ export function simulate() {
   const activeNodes = getActiveCurrentNodes();
 
   const pending = [];
+  const queued = new Set();
 
-  // Read phase. Clocks are driven by their own timer rather than by inputs,
-  // so they are stepped here instead of being computed from the frontier.
+  // Read phase. Clocks run on their own timer rather than on their inputs,
+  // so they are always on the list whether anything fed them or not.
   for (const node in activeSystem) {
     if (activeSystem[node]["Truth"] === "CLOCK") {
-      pending.push([node, nextClockState(activeSystem[node])]);
+      pending.push([node, computeNodeState(node)]);
+      queued.add(node);
     }
   }
 
   for (const node of activeNodes) {
-    if (node == undefined || !activeSystem[node]) continue;
-    if (activeSystem[node]["Truth"] === "CLOCK") continue;
+    if (node == undefined || !activeSystem[node] || queued.has(node)) continue;
     pending.push([node, computeNodeState(node)]);
+    queued.add(node);
   }
 
   // Write phase.
   for (const [node, next] of pending) {
-    if (!next) continue;
-    if (Object.prototype.hasOwnProperty.call(next, "Phase")) {
-      activeSystem[node]["Phase"] = next.Phase;
-    }
     commitNodeState(node, next);
   }
 

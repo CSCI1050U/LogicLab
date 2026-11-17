@@ -214,7 +214,8 @@ export default {
       this.selectedModule.HalfPeriod = Math.max(1, Math.min(99, parsed));
       // Restart the count, so the change takes effect from the next step
       // rather than part way through the level the clock is already holding.
-      this.selectedModule.Phase = 0;
+      // The count lives in the clock's own memory, which is InternalState.
+      this.selectedModule.InternalState = null;
 
       refreshCanvas();
       this.$forceUpdate();
