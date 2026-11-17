@@ -13,7 +13,7 @@ import {
   worldToScreen,
   screenToWorld,
 } from './sim.js';
-import { planRoute, pathFromPoints, pointAt, totalLength, OBSTACLE_MARGIN } from './routing.js';
+import { planRoute, pathFromPoints, pointAt, totalLength, distanceToSegment, OBSTACLE_MARGIN } from './routing.js';
 
 /** Corner rounding, in world units. */
 const CORNER_RADIUS = 10;
@@ -119,7 +119,7 @@ export function collectObstacles(system, truthTable) {
  * Returns null when the pointer is too far away, or too near one of the
  * controls the dot would otherwise sit on top of.
  */
-export function computeCursorDot(points, pointerX, pointerY, midX, midY) {
+export function computeCursorDot(points, pointerX, pointerY, handle) {
   const total = totalLength(points);
   if (total < BRANCH_CLEARANCE * 2) return null;
 
@@ -140,7 +140,14 @@ export function computeCursorDot(points, pointerX, pointerY, midX, midY) {
   if (Math.sqrt(bestDistance) > BRANCH_REACH) return null;
 
   const snap = pointAt(points, bestT);
-  if (Math.hypot(snap.x - midX, snap.y - midY) < BRANCH_CLEARANCE) return null;
+
+  // Keep clear of the run that moves. That run is for repositioning the
+  // wire, so offering a branch there would put two different gestures on
+  // the same stretch of wire and show the wrong pointer for one of them.
+  if (handle) {
+    const toHandle = distanceToSegment(snap.x, snap.y, handle.x1, handle.y1, handle.x2, handle.y2);
+    if (toHandle < BRANCH_CLEARANCE) return null;
+  }
 
   const margin = BRANCH_CLEARANCE / total;
   if (bestT < margin || bestT > 1 - margin) return null;
@@ -172,7 +179,7 @@ export function computeRenderedWire(wire, system, truthTable, isHovered = false,
   const pointer = pointerPos ? screenToWorld(pointerPos.x, pointerPos.y) : null;
 
   const cursorDot = isHovered && pointer
-    ? computeCursorDot(route.points, pointer.x, pointer.y, route.midX, route.midY)
+    ? computeCursorDot(route.points, pointer.x, pointer.y, route.handle)
     : null;
 
   return {

@@ -41,6 +41,7 @@
     <path
       v-if="wire.handle"
       class="corner-reach"
+      :class="wire.axis === 'y' ? 'moves-vertically' : 'moves-horizontally'"
       :d="handlePath"
       stroke="transparent"
       :stroke-width="hitRadius * 1.4"
@@ -174,7 +175,18 @@ export default {
 
 .corner-reach {
   pointer-events: stroke;
-  cursor: move;
+}
+
+/* The pointer says which way this run can be moved, so it is clear before
+   taking hold of it that this is a reshape and not a branch. A direct
+   wire's vertical run slides sideways; the long horizontal on a wire that
+   goes around slides up and down. */
+.corner-reach.moves-horizontally {
+  cursor: ew-resize;
+}
+
+.corner-reach.moves-vertically {
+  cursor: ns-resize;
 }
 
 /* A soft band under the run that moves, so it is clear which part of the

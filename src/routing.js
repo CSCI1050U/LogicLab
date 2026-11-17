@@ -54,6 +54,20 @@ export function segmentHitsRect(ax, ay, bx, by, rect) {
     && hiY >= rect.y;
 }
 
+/** Shortest distance from a point to a straight segment. */
+export function distanceToSegment(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lengthSquared = dx * dx + dy * dy;
+
+  if (lengthSquared === 0) return Math.hypot(px - x1, py - y1);
+
+  let t = ((px - x1) * dx + (py - y1) * dy) / lengthSquared;
+  t = Math.max(0, Math.min(1, t));
+
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
 /** How many obstacles a run of points passes through. */
 export function countCollisions(points, obstacles) {
   let hits = 0;
@@ -73,6 +87,31 @@ function clamp(value, low, high) {
 }
 
 /**
+ * A run with its ends given back.
+ *
+ * The middle of a run is for repositioning the wire; its ends are left for
+ * branching, so both gestures have somewhere to live. On a wire that goes
+ * around, the run is most of the wire's length, and claiming all of it
+ * would leave almost nowhere to branch from. Short runs keep most of
+ * themselves, since there is little to give.
+ */
+function trimmed(from, to) {
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  if (length === 0) return { x1: from.x, y1: from.y, x2: to.x, y2: to.y };
+
+  const margin = Math.min(OBSTACLE_MARGIN * 2, length * 0.25);
+  const ux = (to.x - from.x) / length;
+  const uy = (to.y - from.y) / length;
+
+  return {
+    x1: from.x + ux * margin,
+    y1: from.y + uy * margin,
+    x2: to.x - ux * margin,
+    y2: to.y - uy * margin,
+  };
+}
+
+/**
  * The part of a route the user can take hold of.
  *
  * It is the run that moves: the vertical between the two ports on a direct
@@ -81,8 +120,8 @@ function clamp(value, low, high) {
  * corner and hunting for one.
  */
 function handleFor(points, axis) {
-  if (axis === 'y') return { x1: points[2].x, y1: points[2].y, x2: points[3].x, y2: points[3].y };
-  if (points.length >= 4) return { x1: points[1].x, y1: points[1].y, x2: points[2].x, y2: points[2].y };
+  if (axis === 'y') return trimmed(points[2], points[3]);
+  if (points.length >= 4) return trimmed(points[1], points[2]);
 
   // A wire drawn as one straight run has no corner yet. Its middle third
   // can still be dragged, which gives it one.

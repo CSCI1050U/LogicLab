@@ -199,9 +199,15 @@ it on another one. An output port starts a new wire instead, since one
 output can drive several inputs.
 
 Dragging the run that moves -- the vertical on a direct wire, the long
-horizontal on one that goes around -- repositions it. The whole run is the
-handle, not a point at its middle, and it is shaded while the pointer is
-over the wire so it is clear which part will move.
+horizontal on one that goes around -- repositions it. The middle of that
+run is the handle, not a point at its centre, and it is shaded while the
+pointer is over the wire so it is clear which part will move. The pointer
+changes over it too, and says which way: sideways on a direct wire, up and
+down on one that goes around.
+
+The run's ends are left for branching, so both gestures have somewhere to
+live. On a wire that goes around, the run is most of the wire's length,
+and claiming all of it would leave almost nowhere to branch from.
 
 Dragging anywhere else along a wire branches it. The dot that follows the
 pointer shows where the branch would start, but it is a sign of what will

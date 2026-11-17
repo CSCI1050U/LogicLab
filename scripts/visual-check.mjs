@@ -224,14 +224,22 @@ async function run() {
   const strip = [...d.querySelectorAll('path')].find((x) => x.getAttribute('stroke') === 'transparent');
   if (strip) {
     const group = strip.closest('.wire-group');
-    const near = pointOnPath(group.querySelector('.wire-path'), 0.25);
-    strip.dispatchEvent(new w.MouseEvent('mouseenter', { bubbles: true, clientX: near.x, clientY: near.y }));
-    strip.dispatchEvent(new w.MouseEvent('mousemove', { bubbles: true, clientX: near.x, clientY: near.y }));
-    await wait(300);
+    const line = group.querySelector('.wire-path');
+
+    // Run along the wire looking for somewhere a branch can start, the way
+    // a person does. The middle of a wire is for repositioning it, so the
+    // dot lives at the ends, and where that is depends on the shape.
+    let dot = null;
+    for (const fraction of [0.12, 0.88, 0.2, 0.8, 0.3, 0.7, 0.5]) {
+      const near = pointOnPath(line, fraction);
+      strip.dispatchEvent(new w.MouseEvent('mouseenter', { bubbles: true, clientX: near.x, clientY: near.y }));
+      strip.dispatchEvent(new w.MouseEvent('mousemove', { bubbles: true, clientX: near.x, clientY: near.y }));
+      await wait(150);
+      dot = group.querySelector('.branch-dot');
+      if (dot) break;
+    }
 
     check('hovering a wire shows which run moves', !!group.querySelector('.corner-hint, .corner-reach'));
-
-    const dot = group.querySelector('.branch-dot');
     check('hovering a wire shows a branch dot', !!dot);
     if (dot) {
       const junctionsBefore = junctions();
@@ -308,6 +316,13 @@ async function run() {
     w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: cp.x + 30, clientY: cp.y + 30 }));
     w.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: cp.x + 30, clientY: cp.y + 30 }));
     await wait(300);
+
+    // What the pointer looks like is the only warning of which gesture a
+    // press will start, so it is worth checking rather than assuming.
+    const cornerCursor = w.getComputedStyle(corner).cursor;
+    const branchCursor = w.getComputedStyle(shaped.querySelector('.wire-reach')).cursor;
+    check('the corner shows a resize pointer', /resize/.test(cornerCursor), cornerCursor);
+    check('the rest of the wire shows a different one', branchCursor !== cornerCursor, branchCursor);
 
     check('dragging the corner reshapes the wire', shapeBefore !== shaped.querySelector('.wire-path').getAttribute('d'));
     check('dragging the corner does not branch it', junctions() === hadJunctions, hadJunctions + ' -> ' + junctions());
