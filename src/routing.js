@@ -87,55 +87,35 @@ function clamp(value, low, high) {
 }
 
 /**
- * A run with its ends given back.
+ * The bends in a route that can be dragged.
  *
- * The middle of a run is for repositioning the wire; its ends are left for
- * branching, so both gestures have somewhere to live. On a wire that goes
- * around, the run is most of the wire's length, and claiming all of it
- * would leave almost nowhere to branch from. Short runs keep most of
- * themselves, since there is little to give.
- */
-function trimmed(from, to) {
-  const length = Math.hypot(to.x - from.x, to.y - from.y);
-  const margin = OBSTACLE_MARGIN * 2;
-
-  // Only worth splitting a run that has enough length for both gestures.
-  // A short run is left whole: trimming a ten unit drop would leave a few
-  // units to aim at, and there is no room beside it to branch from anyway.
-  if (length < margin * 3) return { x1: from.x, y1: from.y, x2: to.x, y2: to.y };
-
-  const ux = (to.x - from.x) / length;
-  const uy = (to.y - from.y) / length;
-
-  return {
-    x1: from.x + ux * margin,
-    y1: from.y + uy * margin,
-    x2: to.x - ux * margin,
-    y2: to.y - uy * margin,
-  };
-}
-
-/**
- * The part of a route the user can take hold of.
+ * Only the corners move a wire. The straight runs between them are left
+ * alone, so that pressing anywhere along a wire means one thing -- start a
+ * branch here -- and pressing a corner means the other. Two gestures
+ * sharing a stretch of wire is what made this confusing before.
  *
- * It is the run that moves: the vertical between the two ports on a direct
- * wire, the long horizontal on one that goes around. Offering the whole run
- * rather than a point at its middle is the difference between grabbing a
- * corner and hunting for one.
+ * A route has one thing about it that can change, so every corner it
+ * offers moves that same thing: the corners either side of a direct wire's
+ * vertical slide it sideways, and the two on a channel slide it up and
+ * down. Corners whose position is fixed by the ports are not offered,
+ * because dragging them could not do anything.
  */
-function handleFor(points, axis) {
-  if (axis === 'y') return trimmed(points[2], points[3]);
-  if (points.length >= 4) return trimmed(points[1], points[2]);
+function cornersOf(points, axis) {
+  if (points.length < 4) return [];
 
-  // A wire drawn as one straight run has no corner yet. Its middle third
-  // can still be dragged, which gives it one.
-  const [a, b] = points;
-  return {
-    x1: a.x + (b.x - a.x) / 3,
-    y1: a.y + (b.y - a.y) / 3,
-    x2: a.x + ((b.x - a.x) * 2) / 3,
-    y2: a.y + ((b.y - a.y) * 2) / 3,
-  };
+  const pick = axis === 'y' ? [2, 3] : [1, 2];
+
+  return pick.map((i) => {
+    const previous = points[i - 1];
+    const corner = points[i];
+    const next = points[i + 1];
+
+    // Which diagonal the bend lies along, so the pointer matches its shape.
+    const turn = Math.sign(corner.x - previous.x) * Math.sign(next.y - corner.y)
+      || Math.sign(corner.y - previous.y) * Math.sign(next.x - corner.x);
+
+    return { x: corner.x, y: corner.y, lean: turn >= 0 ? 'nwse' : 'nesw' };
+  });
 }
 
 /** Out of the source, across, and in to the target. */
@@ -217,7 +197,7 @@ function planAround(start, end, obstacles, taken = []) {
     // The long run across is what there is to move, so this shape is
     // adjusted up and down.
     axis: 'y',
-    handle: handleFor(best.points, 'y'),
+    corners: cornersOf(best.points, 'y'),
   };
 }
 
@@ -257,7 +237,7 @@ function planForward(start, end, obstacles, preferredMidX, takenChannels = []) {
     midX: best.midX,
     midY: (start.y + end.y) / 2,
     axis: 'x',
-    handle: handleFor(best.points, 'x'),
+    corners: cornersOf(best.points, 'x'),
   };
   if (best.score === 0) return direct;
 
@@ -300,7 +280,7 @@ export function planRoute(start, end, { obstacles = [], midXOffset = 0, channelO
       midX: (start.x + end.x) / 2,
       midY: (start.y + end.y) / 2,
       axis: 'x',
-      handle: handleFor([{ x: start.x, y: start.y }, { x: end.x, y: end.y }], 'x'),
+      corners: [],
       straight: true,
       placedByHand: false,
     };
@@ -317,7 +297,7 @@ export function planRoute(start, end, { obstacles = [], midXOffset = 0, channelO
       midX,
       midY: (start.y + end.y) / 2,
       axis: 'x',
-      handle: handleFor(directPoints(start, end, midX), 'x'),
+      corners: cornersOf(directPoints(start, end, midX), 'x'),
       placedByHand: true,
     };
   }
@@ -340,7 +320,7 @@ export function planRoute(start, end, { obstacles = [], midXOffset = 0, channelO
       midX: (outX + inX) / 2,
       midY: channelY,
       axis: 'y',
-      handle: handleFor(aroundPoints(start, end, channelY), 'y'),
+      corners: cornersOf(aroundPoints(start, end, channelY), 'y'),
       placedByHand: true,
     };
   }

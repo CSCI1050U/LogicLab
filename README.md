@@ -198,27 +198,32 @@ To move a wire's end, take hold of it where it meets an input port and drop
 it on another one. An output port starts a new wire instead, since one
 output can drive several inputs.
 
-Dragging the run that moves -- the vertical on a direct wire, the long
-horizontal on one that goes around -- repositions it. The middle of that
-run is the handle, not a point at its centre, and it is shaded while the
-pointer is over the wire so it is clear which part will move. The pointer
-changes over it too, and says which way: sideways on a direct wire, up and
-down on one that goes around.
+A wire has two gestures and they do not overlap.
 
-On a long run the ends are left for branching, so both gestures have
-somewhere to live; a short run is left whole, since there is little to give
-and no room beside it to branch from anyway.
+**Dragging a corner moves the wire.** The corners are the bends, marked
+while the pointer is on the wire, and they carry a diagonal pointer. Which
+way a corner actually travels is set by the wire's shape: the corners
+either side of a direct wire's vertical slide it sideways, and the two on a
+channel slide it up and down. Corners whose position is fixed by the ports
+are not offered, since dragging them could do nothing.
 
-The handles are drawn as one layer above every wire, not beside the wire
+**Dragging anywhere else branches.** Every straight run of a wire,
+horizontal or vertical, starts a new wire from that point, with a crosshair
+pointer to say so. The dot that follows the pointer shows where the branch
+would begin; it is a sign of what will happen, not a target to hit.
+
+Branching leaves a junction behind, which is a thing on the canvas like any
+other: drag it to move it. Holding shift while dragging a junction starts a
+new wire from it instead.
+
+The corners are drawn as one layer above every wire, not beside the wire
 they belong to. The strip that makes a wire easy to grab is wider than the
 wire, so where two wires run close together a neighbour drawn later would
-cover the handle and take the press.
+cover a corner and take the press.
 
-Dragging anywhere else along a wire branches it. The dot that follows the
-pointer shows where the branch would start, but it is a sign of what will
-happen rather than a target to hit. Branching leaves a junction behind,
-which is a thing on the canvas like any other: drag it to move it. Holding
-shift while dragging a junction starts a new wire from it instead.
+A wire the user has positioned is routed before the rest, and the others
+route around it. Moving a wire to separate it from another only helps if
+the other one then stays out of the way.
 
 A press on a wire that does not move does nothing, so clicking one by
 accident will not leave a junction behind.

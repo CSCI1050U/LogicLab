@@ -168,14 +168,12 @@
           -->
           <WireHandle
             v-for="wire in renderedWires"
-            v-show="wire.handle"
-            :key="'handle-' + wire.wireId"
+            :key="'corners-' + wire.wireId"
             :wire="wire"
             :active="isWireActive(wire)"
-            :midpoint-hovered="isMidpointHovered(wire)"
-            :control-radius="midpointControlRadius"
-            :control-stroke-width="midpointControlStrokeWidth"
-            :reach-width="cornerReachWidth"
+            :reach-radius="cornerReachRadius"
+            :mark-radius="midpointControlRadius"
+            :mark-stroke-width="midpointControlStrokeWidth"
             @hover="onWireHover"
             @move="onWireMouseMove"
             @leave="onWireLeave"
@@ -385,8 +383,8 @@ export default {
     midpointHitRadius() {
       return 14 / (this.zoom || 1);
     },
-    cornerReachWidth() {
-      return 20 / (this.zoom || 1);
+    cornerReachRadius() {
+      return 11 / (this.zoom || 1);
     },
 
     /**

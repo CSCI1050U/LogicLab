@@ -241,8 +241,8 @@ async function run() {
 
     // The handle lives in its own layer above every wire, so it is found
     // by the wire's id rather than inside the wire's own group.
-    const handleLayer = d.querySelector('.wire-handle[data-wire="' + group.dataset.wire + '"]');
-    check('hovering a wire shows which run moves', !!handleLayer?.querySelector('.corner-reach'));
+    const handleLayer = d.querySelector('.wire-corners[data-wire="' + group.dataset.wire + '"]');
+    check('hovering a wire shows its corners', !!handleLayer?.querySelector('.corner-reach'));
     check('hovering a wire shows a branch dot', !!dot);
     if (dot) {
       const junctionsBefore = junctions();
@@ -308,11 +308,12 @@ async function run() {
   }
 
   // --- the corner moves, the rest branches ---
-  const handled = [...d.querySelectorAll('.wire-handle')].find((h) => h.querySelector('.corner-reach'));
+  const handled = [...d.querySelectorAll('.wire-corners')].find((h) => h.querySelector('.corner-reach'));
   const shaped = handled && d.querySelector('.wire-group[data-wire="' + handled.dataset.wire + '"]');
   if (shaped) {
     const corner = handled.querySelector('.corner-reach');
-    const cp = pointOnPath(corner, 0.5);
+    const cb = corner.getBoundingClientRect();
+    const cp = { x: cb.left + cb.width / 2, y: cb.top + cb.height / 2 };
 
     // What is actually under the pointer, rather than what we meant to aim
     // at. Dispatching an event straight at an element skips hit testing,
@@ -329,7 +330,7 @@ async function run() {
     // And the pointer it shows is the only warning of which gesture a
     // press will start, so read it from whatever is really on top.
     const cornerCursor = topmost ? w.getComputedStyle(topmost).cursor : 'none';
-    check('the corner shows a resize pointer', /resize/.test(cornerCursor), cornerCursor);
+    check('the corner shows a diagonal pointer', /nwse-resize|nesw-resize/.test(cornerCursor), cornerCursor);
 
     // Somewhere on the wire that is not the corner and not a port, which
     // is where branching lives.
@@ -424,10 +425,12 @@ async function run() {
     strip2.dispatchEvent(new w.MouseEvent('mousemove', { bubbles: true, clientX: hp.x, clientY: hp.y }));
     await wait(300);
 
-    const handle = d.querySelector('.wire-handle[data-wire="' + group.dataset.wire + '"] .corner-reach');
+    const handle = d.querySelector('.wire-corners[data-wire="' + group.dataset.wire + '"] .corner-reach');
     if (handle) {
       const was = backward.getAttribute('d');
       const hc = centre(handle);
+      check('a corner of it can be reached', !!d.elementFromPoint(hc.x, hc.y)?.classList.contains('corner-reach'),
+        (d.elementFromPoint(hc.x, hc.y) || {}).getAttribute?.('class') || 'nothing');
       handle.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, clientX: hc.x, clientY: hc.y }));
       w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: hc.x, clientY: hc.y + 35 }));
       w.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: hc.x, clientY: hc.y + 35 }));

@@ -27,6 +27,9 @@ const CORNER_RADIUS = 10;
 const BRANCH_REACH = 30;
 const BRANCH_CLEARANCE = 20;
 
+/** How far a branch keeps away from a corner, which has its own gesture. */
+const CORNER_CLEARANCE = 16;
+
 function getPortAnchorOffset(gate, truthTable) {
   return truthTable[gate.Truth]?.isWirePort ? 5 : 7;
 }
@@ -119,7 +122,7 @@ export function collectObstacles(system, truthTable) {
  * Returns null when the pointer is too far away, or too near one of the
  * controls the dot would otherwise sit on top of.
  */
-export function computeCursorDot(points, pointerX, pointerY, handle) {
+export function computeCursorDot(points, pointerX, pointerY, corners = []) {
   const total = totalLength(points);
   if (total < BRANCH_CLEARANCE * 2) return null;
 
@@ -141,12 +144,11 @@ export function computeCursorDot(points, pointerX, pointerY, handle) {
 
   const snap = pointAt(points, bestT);
 
-  // Keep clear of the run that moves. That run is for repositioning the
-  // wire, so offering a branch there would put two different gestures on
-  // the same stretch of wire and show the wrong pointer for one of them.
-  if (handle) {
-    const toHandle = distanceToSegment(snap.x, snap.y, handle.x1, handle.y1, handle.x2, handle.y2);
-    if (toHandle < BRANCH_CLEARANCE) return null;
+  // Keep clear of the corners, which are for moving the wire rather than
+  // branching from it. Only the corners, though: the straight runs between
+  // them all branch, so the whole length of a wire is useful.
+  for (const corner of corners) {
+    if (Math.hypot(snap.x - corner.x, snap.y - corner.y) < CORNER_CLEARANCE) return null;
   }
 
   const margin = BRANCH_CLEARANCE / total;
@@ -179,7 +181,7 @@ export function computeRenderedWire(wire, system, truthTable, isHovered = false,
   const pointer = pointerPos ? screenToWorld(pointerPos.x, pointerPos.y) : null;
 
   const cursorDot = isHovered && pointer
-    ? computeCursorDot(route.points, pointer.x, pointer.y, route.handle)
+    ? computeCursorDot(route.points, pointer.x, pointer.y, route.corners)
     : null;
 
   return {
@@ -190,11 +192,12 @@ export function computeRenderedWire(wire, system, truthTable, isHovered = false,
     path: pathFromPoints(route.points, CORNER_RADIUS),
     midX: route.midX,
     midY: route.midY,
+    placedByHand: route.placedByHand,
     // Which way this wire can be dragged, so the canvas moves it the way
     // its shape allows rather than always sideways.
     axis: route.axis,
-    // The run that moves, offered whole as something to take hold of.
-    handle: route.handle,
+    // The bends that can be dragged. Everywhere else on the wire branches.
+    corners: route.corners,
     points: route.points,
     cursorDot,
     source: wire.source,
@@ -212,10 +215,22 @@ export function getAllRenderedWires(hoveredWireId = null, pointerPos = null) {
 
   // Channels already in use, so a wire that has to double back does not end
   // up drawn along one that already does.
-  const takenChannels = [];
+  //
+  // Wires the user has positioned are worked out first and the rest route
+  // around them. Doing it the other way round would let an automatic wire
+  // settle somewhere, then have a placed wire land on top of it -- and
+  // moving a wire to separate it from another only helps if the other one
+  // then stays out of the way.
+  const all = Object.values(wires);
+  const placedFirst = [
+    ...all.filter((wire) => wire.channelOffset || wire.midXOffset),
+    ...all.filter((wire) => !(wire.channelOffset || wire.midXOffset)),
+  ];
 
-  const rendered = [];
-  for (const wire of Object.values(wires)) {
+  const takenChannels = [];
+  const byId = new Map();
+
+  for (const wire of placedFirst) {
     const isHovered = wire.id === hoveredWireId;
     const result = computeRenderedWire(
       wire, system, TRUTHTABLE, isHovered, isHovered ? pointerPos : null, obstacles, takenChannels
@@ -223,9 +238,12 @@ export function getAllRenderedWires(hoveredWireId = null, pointerPos = null) {
     if (!result) continue;
 
     if (result.axis === 'y') takenChannels.push(result.midY);
-    rendered.push(result);
+    byId.set(wire.id, result);
   }
-  return rendered;
+
+  // Drawn in the order the wires are held, so routing order does not change
+  // what sits on top of what.
+  return all.map((wire) => byId.get(wire.id)).filter(Boolean);
 }
 
 /** How far along a wire a screen point falls, as a fraction of its length. */
