@@ -33,18 +33,34 @@
       @pointerdown.stop="$emit('branch-down', wire.wireId, null, $event)"
     />
 
-    <!-- Keeps the pointer within the midpoint control while reaching for it. -->
-    <circle
-      v-if="active"
-      :cx="wire.midX"
-      :cy="wire.midY"
-      :r="hitRadius"
-      fill="transparent"
-      class="midpoint-hit-area"
+    <!--
+      The run that moves, offered whole rather than as a dot at its middle.
+      Drawn after the branch targets so it takes the press: anywhere along
+      the corner reshapes the wire, anywhere else on it starts a branch.
+    -->
+    <path
+      v-if="wire.handle"
+      class="corner-reach"
+      :d="handlePath"
+      stroke="transparent"
+      :stroke-width="hitRadius * 1.4"
+      fill="none"
+      :style="{ 'pointer-events': 'stroke' }"
       @mouseenter="$emit('hover', wire.wireId, $event)"
       @mousemove="$emit('move', wire.wireId, $event)"
       @mouseleave="$emit('leave', wire.wireId)"
       @pointerdown.stop="$emit('midpoint-down', wire.wireId, $event)"
+    />
+
+    <!-- Shows which run is the one that moves, once the wire is hovered. -->
+    <path
+      v-if="active && wire.handle"
+      class="corner-hint"
+      :d="handlePath"
+      :stroke-width="controlRadius * 1.5"
+      fill="none"
+      stroke-linecap="round"
+      pointer-events="none"
     />
 
     <circle
@@ -54,10 +70,7 @@
       :r="controlRadius"
       :stroke-width="controlStrokeWidth"
       class="midpoint-control"
-      @mouseenter="$emit('hover', wire.wireId, $event)"
-      @mousemove="$emit('move', wire.wireId, $event)"
-      @mouseleave="$emit('leave', wire.wireId)"
-      @pointerdown.stop="$emit('midpoint-down', wire.wireId, $event)"
+      pointer-events="none"
     />
 
     <!-- A target around the dot, the way ports have one. -->
@@ -108,6 +121,13 @@ export default {
   },
 
   emits: ['hover', 'move', 'leave', 'midpoint-down', 'branch-down'],
+
+  computed: {
+    handlePath() {
+      const h = this.wire.handle;
+      return h ? `M ${h.x1} ${h.y1} L ${h.x2} ${h.y2}` : '';
+    },
+  },
 };
 </script>
 
@@ -152,9 +172,16 @@ export default {
   pointer-events: auto;
 }
 
-.midpoint-hit-area {
-  pointer-events: auto;
-  cursor: ew-resize;
+.corner-reach {
+  pointer-events: stroke;
+  cursor: move;
+}
+
+/* A soft band under the run that moves, so it is clear which part of the
+   wire the pointer has hold of. */
+.corner-hint {
+  stroke: var(--wire-midpoint-fill);
+  opacity: 0.28;
 }
 
 .branch-reach {

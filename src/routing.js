@@ -72,6 +72,29 @@ function clamp(value, low, high) {
   return Math.max(low, Math.min(high, value));
 }
 
+/**
+ * The part of a route the user can take hold of.
+ *
+ * It is the run that moves: the vertical between the two ports on a direct
+ * wire, the long horizontal on one that goes around. Offering the whole run
+ * rather than a point at its middle is the difference between grabbing a
+ * corner and hunting for one.
+ */
+function handleFor(points, axis) {
+  if (axis === 'y') return { x1: points[2].x, y1: points[2].y, x2: points[3].x, y2: points[3].y };
+  if (points.length >= 4) return { x1: points[1].x, y1: points[1].y, x2: points[2].x, y2: points[2].y };
+
+  // A wire drawn as one straight run has no corner yet. Its middle third
+  // can still be dragged, which gives it one.
+  const [a, b] = points;
+  return {
+    x1: a.x + (b.x - a.x) / 3,
+    y1: a.y + (b.y - a.y) / 3,
+    x2: a.x + ((b.x - a.x) * 2) / 3,
+    y2: a.y + ((b.y - a.y) * 2) / 3,
+  };
+}
+
 /** Out of the source, across, and in to the target. */
 function directPoints(start, end, midX) {
   return [
@@ -151,6 +174,7 @@ function planAround(start, end, obstacles, taken = []) {
     // The long run across is what there is to move, so this shape is
     // adjusted up and down.
     axis: 'y',
+    handle: handleFor(best.points, 'y'),
   };
 }
 
@@ -185,7 +209,13 @@ function planForward(start, end, obstacles, preferredMidX, takenChannels = []) {
 
   // The vertical run between the two ports is what there is to move, so
   // this shape is adjusted sideways.
-  const direct = { points: best.points, midX: best.midX, midY: (start.y + end.y) / 2, axis: 'x' };
+  const direct = {
+    points: best.points,
+    midX: best.midX,
+    midY: (start.y + end.y) / 2,
+    axis: 'x',
+    handle: handleFor(best.points, 'x'),
+  };
   if (best.score === 0) return direct;
 
   // Something spans the whole gap, so no vertical run between the two ports
@@ -227,6 +257,7 @@ export function planRoute(start, end, { obstacles = [], midXOffset = 0, channelO
       midX: (start.x + end.x) / 2,
       midY: (start.y + end.y) / 2,
       axis: 'x',
+      handle: handleFor([{ x: start.x, y: start.y }, { x: end.x, y: end.y }], 'x'),
       straight: true,
       placedByHand: false,
     };
@@ -243,6 +274,7 @@ export function planRoute(start, end, { obstacles = [], midXOffset = 0, channelO
       midX,
       midY: (start.y + end.y) / 2,
       axis: 'x',
+      handle: handleFor(directPoints(start, end, midX), 'x'),
       placedByHand: true,
     };
   }
@@ -265,6 +297,7 @@ export function planRoute(start, end, { obstacles = [], midXOffset = 0, channelO
       midX: (outX + inX) / 2,
       midY: channelY,
       axis: 'y',
+      handle: handleFor(aroundPoints(start, end, channelY), 'y'),
       placedByHand: true,
     };
   }

@@ -18,6 +18,7 @@ import {
 } from './sim.js';
 import { 
   getOutputPortScreenPos, 
+  getInputPortScreenPos,
   getOutputPortWorldPos,
   getInputPortWorldPos,
   getPreviewPath,
@@ -44,6 +45,59 @@ export function startWireDrag(state, fromKey, fromPort, event, canvasEl) {
     x: event.clientX - rect.left,
     y: event.clientY - rect.top
   };
+}
+
+/**
+ * Draw a wire starting from the input end.
+ *
+ * Signals run one way, so the wire is still made from the output to the
+ * input whichever end it was drawn from. Being able to start at either end
+ * is a convenience: when ports are crowded it is often the input that is
+ * easy to reach, and having to start at the output means moving things out
+ * of the way first.
+ */
+export function startReverseWireDrag(state, toKey, toPort, event, canvasEl) {
+  state.draggingWire = { toKey, toPort, reverse: true };
+
+  const rect = canvasEl.getBoundingClientRect();
+  state.dragEndPoint = {
+    x: event.clientX - rect.left,
+    y: event.clientY - rect.top
+  };
+}
+
+/**
+ * Finish a wire that was drawn backwards, by dropping it on an output.
+ *
+ * The wire is created output to input, exactly as if it had been drawn
+ * that way round.
+ */
+export function handleReverseWireDrop(state, fromKey, fromPort) {
+  if (!state.draggingWire) return false;
+
+  // Either a wire being drawn from an empty input, or one lifted off an
+  // input and dropped on a different output. Both mean the same thing:
+  // this output drives that input.
+  const { reverse, detachedFrom } = state.draggingWire;
+  const toKey = reverse ? state.draggingWire.toKey : detachedFrom?.moduleKey;
+  const toPort = reverse ? state.draggingWire.toPort : detachedFrom?.portIndex;
+
+  if (toKey === undefined || toKey === null) return false;
+
+  if (fromKey === toKey) {
+    cancelWireDrag(state);
+    return false;
+  }
+
+  createWire(fromKey, fromPort, toKey, toPort);
+  resolve_node(toKey);
+
+  if (!CURRENT_NODES.includes(toKey)) {
+    CURRENT_NODES.push(toKey);
+  }
+
+  state.draggingWire = null;
+  return true;
 }
 
 
@@ -190,11 +244,20 @@ export function handleWireDropOnCanvas(state) {
 export function getPreviewWirePath(state) {
   if (!state.draggingWire) return "";
   
-  const { fromKey, fromPort } = state.draggingWire;
+  const { fromKey, fromPort, reverse, toKey, toPort } = state.draggingWire;
   const system = getActiveSystem();
   const truthTable = TRUTHTABLE;
   const canvasView = CANVAS_VIEW;
-  
+
+  // Drawn from the input end, the pointer is where the output would be, so
+  // the preview is planned from the pointer to the port rather than the
+  // other way round. It then looks like the wire it is going to become.
+  if (reverse) {
+    const endPos = getInputPortScreenPos(toKey, toPort, system, truthTable, canvasView);
+    if (!endPos) return "";
+    return getPreviewPath(state.dragEndPoint.x, state.dragEndPoint.y, endPos.x, endPos.y, 0);
+  }
+
   const startPos = getOutputPortScreenPos(fromKey, fromPort, system, truthTable, canvasView);
   
   if (!startPos) return "";

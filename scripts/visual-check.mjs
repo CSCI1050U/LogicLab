@@ -217,7 +217,7 @@ async function run() {
     strip.dispatchEvent(new w.MouseEvent('mousemove', { bubbles: true, clientX: near.x, clientY: near.y }));
     await wait(300);
 
-    check('hovering a wire shows its midpoint control', !!group.querySelector('.midpoint-control, .midpoint-hit-area'));
+    check('hovering a wire shows which run moves', !!group.querySelector('.corner-hint, .corner-reach'));
 
     const dot = group.querySelector('.branch-dot');
     check('hovering a wire shows a branch dot', !!dot);
@@ -236,7 +236,11 @@ async function run() {
   //
   // Taking hold of a wire where it meets an input port lifts it off, and
   // dropping it on another port reconnects it there.
-  const sevenSeg = nodes().find((n) => n.querySelectorAll('.port').length >= 4);
+  // A component whose ports are all inputs, so index three is certainly a
+  // free input and not an output. The flip-flop also has five ports, three
+  // of them inputs, which is how this check once ended up dropping a wire
+  // on an output and passing for the wrong reason.
+  const sevenSeg = nodes().find((n) => n.querySelectorAll('.port').length === 4);
   const wired = nodes().find((n) => n.querySelectorAll('.port').length === 3 && !n.textContent.includes('flip-flop'));
 
   if (sevenSeg && wired) {
@@ -254,6 +258,48 @@ async function run() {
     free.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: fp.x, clientY: fp.y }));
     await wait(300);
     check('dropping it on another port reconnects it', wires() === held, held + ' -> ' + wires());
+  }
+
+  // --- drawing a wire backwards ---
+  //
+  // Signals run one way, but a wire can be drawn from either end. Starting
+  // at an empty input and dropping on an output makes the same wire.
+  const sink = nodes().find((n) => n.querySelectorAll('.port').length === 4);
+  const driver = nodes().find((n) => n.querySelectorAll('.port').length === 1);
+
+  if (sink && driver) {
+    const emptyInput = [...sink.querySelectorAll('.port')][2];
+    const output = driver.querySelector('.port');
+    const ep = centre(emptyInput), op = centre(output);
+    const had = wires();
+
+    emptyInput.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, clientX: ep.x, clientY: ep.y }));
+    w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: (ep.x + op.x) / 2, clientY: (ep.y + op.y) / 2 }));
+    await wait(250);
+    check('drawing from an empty input shows a preview', !!d.querySelector('.wire-preview'));
+
+    w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: op.x, clientY: op.y }));
+    output.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: op.x, clientY: op.y }));
+    await wait(300);
+    check('dropping it on an output makes the wire', wires() === had + 1, had + ' -> ' + wires());
+  }
+
+  // --- the corner moves, the rest branches ---
+  const shaped = [...d.querySelectorAll('.wire-group')].find((g) => g.querySelector('.corner-reach'));
+  if (shaped) {
+    const corner = shaped.querySelector('.corner-reach');
+    const cb = corner.getBoundingClientRect();
+    const cp = { x: cb.left + cb.width / 2, y: cb.top + cb.height / 2 };
+    const hadJunctions = junctions();
+    const shapeBefore = shaped.querySelector('.wire-path').getAttribute('d');
+
+    corner.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, clientX: cp.x, clientY: cp.y }));
+    w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: cp.x + 30, clientY: cp.y + 30 }));
+    w.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: cp.x + 30, clientY: cp.y + 30 }));
+    await wait(300);
+
+    check('dragging the corner reshapes the wire', shapeBefore !== shaped.querySelector('.wire-path').getAttribute('d'));
+    check('dragging the corner does not branch it', junctions() === hadJunctions, hadJunctions + ' -> ' + junctions());
   }
 
   // --- branching without aiming at the dot ---
@@ -326,7 +372,7 @@ async function run() {
     strip2.dispatchEvent(new w.MouseEvent('mousemove', { bubbles: true, clientX: hp.x, clientY: hp.y }));
     await wait(300);
 
-    const handle = group.querySelector('.midpoint-control, .midpoint-hit-area');
+    const handle = group.querySelector('.corner-reach');
     if (handle) {
       const was = backward.getAttribute('d');
       const hc = centre(handle);

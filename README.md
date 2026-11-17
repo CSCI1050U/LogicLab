@@ -198,7 +198,12 @@ To move a wire's end, take hold of it where it meets an input port and drop
 it on another one. An output port starts a new wire instead, since one
 output can drive several inputs.
 
-To branch, drag from anywhere along a wire. The dot that follows the
+Dragging the run that moves -- the vertical on a direct wire, the long
+horizontal on one that goes around -- repositions it. The whole run is the
+handle, not a point at its middle, and it is shaded while the pointer is
+over the wire so it is clear which part will move.
+
+Dragging anywhere else along a wire branches it. The dot that follows the
 pointer shows where the branch would start, but it is a sign of what will
 happen rather than a target to hit. Branching leaves a junction behind,
 which is a thing on the canvas like any other: drag it to move it. Holding
@@ -206,6 +211,13 @@ shift while dragging a junction starts a new wire from it instead.
 
 A press on a wire that does not move does nothing, so clicking one by
 accident will not leave a junction behind.
+
+A wire can be drawn from either end. Starting at an empty input and
+dropping on an output makes the same wire as drawing it the other way:
+signals still run one way, but when ports are crowded the input is often
+the end that is easy to reach. Dropping a wire you have lifted off an input
+onto a different output works the same way, which is how a wire gets a new
+source without being redrawn.
 
 ## Simulation Timing
 

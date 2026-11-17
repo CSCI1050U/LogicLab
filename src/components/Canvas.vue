@@ -171,6 +171,7 @@
             @input-port-down="onInputPortDown"
             @wire-drop="onWireDrop"
             @output-port-down="onPortDrag"
+          @output-drop="onOutputDrop"
             @wire-port-down="onWirePortDown"
             @wire-port-up="onWirePortUp"
           />
@@ -233,6 +234,8 @@ import {
   startWireDrag as wiStartWireDrag,
   startBranchDrag as wiStartBranchDrag,
   startDetachDrag as wiStartDetachDrag,
+  startReverseWireDrag as wiStartReverseWireDrag,
+  handleReverseWireDrop as wiHandleReverseWireDrop,
   moveWirePreview as wiMoveWirePreview,
   handleWireDrop as wiHandleWireDrop,
   handleWireDropOnCanvas as wiHandleWireDropOnCanvas,
@@ -612,9 +615,14 @@ export default {
     // some wire methods created with help from Claude sonnet 4.5
     // TODO: alot of repeat code
     onInputPortDown(moduleKey, portIndex, e) {
-      // If a wire is connected to this input port, detach it
-      const started = wiStartDetachDrag(this.wireState, moduleKey, portIndex, e, this.$refs.canvas);
-      if (!started) return;
+      // A wire already here is lifted off and can be dropped elsewhere. An
+      // empty input starts a new wire instead, drawn back towards whatever
+      // will drive it: signals still run one way, but when ports are
+      // crowded the input is often the end that is easy to reach.
+      const detached = wiStartDetachDrag(this.wireState, moduleKey, portIndex, e, this.$refs.canvas);
+      if (!detached) {
+        wiStartReverseWireDrag(this.wireState, moduleKey, portIndex, e, this.$refs.canvas);
+      }
       this._wirePreviewMoveHandler = (evt) => {
         wiMoveWirePreview(this.wireState, evt, this.$refs.canvas);
         };
@@ -625,6 +633,20 @@ export default {
         };
       window.addEventListener("pointermove", this._wirePreviewMoveHandler);
       window.addEventListener("pointerup", this._wirePreviewUpHandler);
+    },
+
+    /**
+     * A wire dropped on an output port.
+     *
+     * Either it was drawn from an empty input, or it was lifted off an
+     * input and brought here. Both mean this output should drive that
+     * input.
+     */
+    onOutputDrop(fromKey, fromPort) {
+      if (!this.wireState.draggingWire) return;
+      if (!wiHandleReverseWireDrop(this.wireState, fromKey, fromPort)) return;
+
+      this._cleanupWireListeners();
     },
 
     onPortDrag(fromKey, fromPort, e) {

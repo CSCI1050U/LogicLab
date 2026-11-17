@@ -67,6 +67,7 @@
       :key="'out-' + index"
       class="port"
       @pointerdown.stop="$emit('output-port-down', nodeKey, index, $event)"
+      @pointerup.stop="$emit('output-drop', nodeKey, index, $event)"
     >
       <circle class="grab-area" :cx="portCentre(port).x" :cy="portCentre(port).y" r="13" />
       <circle class="port-dot" :cx="portCentre(port).x" :cy="portCentre(port).y" r="6" />
@@ -113,6 +114,7 @@ export default {
     'input-port-down',
     'wire-drop',
     'output-port-down',
+    'output-drop',
     'wire-port-down',
     'wire-port-up',
   ],

@@ -82,6 +82,11 @@ export function getOutputPortScreenPos(moduleKey, portIndex, system, truthTable)
   return world ? worldToScreen(world.x, world.y) : null;
 }
 
+export function getInputPortScreenPos(moduleKey, portIndex, system, truthTable) {
+  const world = getInputPortWorldPos(moduleKey, portIndex, system, truthTable);
+  return world ? worldToScreen(world.x, world.y) : null;
+}
+
 /**
  * The components a wire should route around, in world coordinates.
  *
@@ -181,6 +186,8 @@ export function computeRenderedWire(wire, system, truthTable, isHovered = false,
     // Which way this wire can be dragged, so the canvas moves it the way
     // its shape allows rather than always sideways.
     axis: route.axis,
+    // The run that moves, offered whole as something to take hold of.
+    handle: route.handle,
     points: route.points,
     cursorDot,
     source: wire.source,
