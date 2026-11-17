@@ -54,11 +54,14 @@ src/
 	sim.js                     # Component registry, evaluation, tabs, wires, I/O
 	signal.js                  # Three-valued signal logic, on its own
 	primitives.js              # Latches and flip-flops, and how they are drawn
+	routing.js                 # Works out the shape of a wire; pure geometry
 	wireInteraction.js         # Wire drag/drop/branch/midpoint interaction logic
-	wireRenderer.js            # Wire geometry + rendering helpers
+	wireRenderer.js            # Turns planned routes into drawable paths
 	style.css
 	components/
 		Canvas.vue               # Main canvas, tab bar, import/export, module placement
+		CircuitNode.vue          # One placed component: symbol, ports, label
+		CircuitWire.vue          # One wire: line, midpoint control, branch dot
 		Control.vue              # Play/pause/step/speed/zoom/create-module controls
 		Modules.vue              # Module picker/palette
 		Sidebar.vue              # Selected module details/actions/label editor
@@ -75,6 +78,7 @@ tests/
 	equivalence.test.js        # A module behaves like the circuit it came from
 	primitives.test.js         # Latches and flip-flops
 	geometry.test.js           # Every component's artwork matches its ports
+	routing.test.js            # Wire shapes, including feedback loops
 	unknown.test.js            # Unknown signals and how they spread
 	persistence.test.js        # Settings survive save and reload
 ```
