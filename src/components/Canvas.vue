@@ -160,7 +160,6 @@
         :node-key="key"
         :module="module"
         :canvas-view="CANVAS_VIEW"
-        :revision="revision"
         :selected="selectedModuleKey === key"
         @move-start="startMove"
         @select="moduleSelected"
@@ -256,13 +255,6 @@ export default {
   emits: ['moduleSelected', 'toggleDarkMode', 'notify'],
   data() {
     return {
-      // Bumped whenever the circuit or the view changes. The circuit is held
-      // in plain objects that Vue does not track, so this is what tells it,
-      // and the child components, that something moved. $forceUpdate would
-      // repaint this component only: a child whose props are the same
-      // objects as last time keeps its old output, which is how zooming once
-      // left the components behind while the wires scaled around them.
-      revision: 0,
       SYSTEM,
       TRUTHTABLE,
       CANVAS_VIEW,
@@ -321,7 +313,6 @@ export default {
     midpointControlStrokeWidth() {
       return this.zoom || 1;
     },
-
   },
   mounted() {
     this.updateCanvasView();
@@ -331,12 +322,10 @@ export default {
       this.SYSTEM = SYSTEM;
       this.CANVAS_VIEW = CANVAS_VIEW;
       this.updateCanvasView();
-      this.revision++;
     });
 
     registerTabUpdateCallback(() => {
       this.tabs = getAllTabs();
-      this.revision++;
     });
 
     this.tabs = getAllTabs();
@@ -486,7 +475,6 @@ export default {
       this.selectedModuleKey = newModuleKey;
       this.$emit("moduleSelected", newModuleKey);
       this.wireState.hoveredWireId = null;
-      this.revision++;
     },
 
     startMove(key, e) {
@@ -526,7 +514,6 @@ export default {
       
       updateModulePosition(this.activeKey, x, y);
       this.checkIfOverTrash(x, y);
-      this.revision++;
     },
 
     stopMove() {
@@ -548,7 +535,6 @@ export default {
       
       window.removeEventListener("pointermove", this.moveModule);
       window.removeEventListener("pointerup", this.stopMove);
-      this.revision++;
     },
 
     checkIfOverTrash(worldX, worldY) {
@@ -586,7 +572,6 @@ export default {
     deleteModule(key) {
       deleteModuleAndConnections(key);
       this.$emit('notify', 'Module Deleted');
-      this.revision++;
     },
 
     moduleSelected(key, e) {
@@ -604,30 +589,25 @@ export default {
       if (!started) return;
       this._wirePreviewMoveHandler = (evt) => {
         wiMoveWirePreview(this.wireState, evt, this.$refs.canvas);
-        this.revision++;
-      };
+        };
       this._wirePreviewUpHandler = () => {
         // create a wire port at endpoint
         wiHandleWireDropOnCanvas(this.wireState);
         this._cleanupWireListeners();
-        this.revision++;
-      };
+        };
       window.addEventListener("pointermove", this._wirePreviewMoveHandler);
       window.addEventListener("pointerup", this._wirePreviewUpHandler);
-      this.revision++;
     },
 
     onPortDrag(fromKey, fromPort, e) {
       wiStartWireDrag(this.wireState, fromKey, fromPort, e, this.$refs.canvas);
       this._wirePreviewMoveHandler = (evt) => {
         wiMoveWirePreview(this.wireState, evt, this.$refs.canvas);
-        this.revision++;
-      };
+        };
       this._wirePreviewUpHandler = () => {
         wiHandleWireDropOnCanvas(this.wireState);
         this._cleanupWireListeners();
-        this.revision++;
-      };
+        };
       window.addEventListener("pointermove", this._wirePreviewMoveHandler);
       window.addEventListener("pointerup", this._wirePreviewUpHandler);
     },
@@ -636,13 +616,11 @@ export default {
       wiStartBranchDrag(this.wireState, parentWireId, branchT, e, this.$refs.canvas);
       this._wirePreviewMoveHandler = (evt) => {
         wiMoveWirePreview(this.wireState, evt, this.$refs.canvas);
-        this.revision++;
-      };
+        };
       this._wirePreviewUpHandler = () => {
         wiHandleWireDropOnCanvas(this.wireState);
         this._cleanupWireListeners();
-        this.revision++;
-      };
+        };
       window.addEventListener("pointermove", this._wirePreviewMoveHandler);
       window.addEventListener("pointerup", this._wirePreviewUpHandler);
     },
@@ -651,7 +629,6 @@ export default {
       if (!this.wireState.draggingWire) return;
       wiHandleWireDrop(this.wireState, toKey, toPort);
       this._cleanupWireListeners();
-      this.revision++;
     },
 
     computePreviewPath() {
@@ -664,20 +641,17 @@ export default {
         const rect = this.$refs.canvas.getBoundingClientRect();
         updateHoverMousePos(this.wireState, event.clientX - rect.left, event.clientY - rect.top);
       }
-      this.revision++;
     },
 
     onWireMouseMove(wireId, event) {
       if (this.wireState.hoveredWireId !== wireId) return;
       const rect = this.$refs.canvas.getBoundingClientRect();
       updateHoverMousePos(this.wireState, event.clientX - rect.left, event.clientY - rect.top);
-      this.revision++;
     },
 
     onWireLeave(wireId) {
       if (this.wireState.draggingMidpoint) return;
       clearHoveredWire(this.wireState);
-      this.revision++;
     },
 
     /** The pointer is on this wire, or its midpoint is being dragged. */
@@ -700,22 +674,19 @@ export default {
       wiStartMidpointDrag(this.wireState, wireId, e);
       this._midpointMoveHandler = (evt) => {
         wiMoveMidpoint(this.wireState, evt, this.$refs.canvas);
-        this.revision++;
-      };
+        };
       this._midpointStopHandler = () => {
         wiStopMidpointDrag(this.wireState);
         window.removeEventListener("pointermove", this._midpointMoveHandler);
         window.removeEventListener("pointerup", this._midpointStopHandler);
         this._midpointMoveHandler = null;
         this._midpointStopHandler = null;
-        this.revision++;
-      };
+        };
       window.addEventListener("pointermove", this._midpointMoveHandler);
       window.addEventListener("pointerup", this._midpointStopHandler);
     },
 
     // Wire port
-
 
     onWirePortDown(key, e) {
       if (e.shiftKey) {
@@ -725,13 +696,11 @@ export default {
         wiStartWireDrag(this.wireState, key, 0, e, this.$refs.canvas);
         this._wirePreviewMoveHandler = (evt) => {
           wiMoveWirePreview(this.wireState, evt, this.$refs.canvas);
-          this.revision++;
-        };
+            };
         this._wirePreviewUpHandler = () => {
           wiHandleWireDropOnCanvas(this.wireState);
           this._cleanupWireListeners();
-          this.revision++;
-        };
+            };
         window.addEventListener("pointermove", this._wirePreviewMoveHandler);
         window.addEventListener("pointerup", this._wirePreviewUpHandler);
       }
@@ -746,8 +715,7 @@ export default {
       if (this.wireState.draggingWire) {
         wiHandleWireDrop(this.wireState, key, 0);
         this._cleanupWireListeners();
-        this.revision++;
-      }
+        }
     },
 
     _cleanupWireListeners() {
@@ -760,13 +728,6 @@ export default {
         this._wirePreviewUpHandler = null;
       }
     },
-
-
-
-
-
-
-
 
     startCanvasPan(e) {
       if (this.activeKey || this.wireState.draggingWire || this.wireState.draggingMidpoint) {
@@ -1150,28 +1111,9 @@ export default {
   color: var(--tab-color-hover);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 .wire-preview {
   stroke: var(--wire-preview);
 }
-
-
 
 .world-border {
   stroke: var(--world-border);
@@ -1180,17 +1122,6 @@ export default {
 .world-outside {
   fill: var(--world-outside-fill);
 }
-
-
-
-
-
-
-
-
-
-
-
 
 .stem-dot {
   cursor: grab;
@@ -1204,10 +1135,6 @@ export default {
   opacity: 1;
   cursor: grab;
 }
-
-
-
-
 
 .trash-zone {
   position: absolute;

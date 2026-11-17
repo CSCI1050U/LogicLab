@@ -83,14 +83,6 @@ export default {
     module: { type: Object, required: true },
     /** CANVAS_VIEW, for placing the node on screen. */
     canvasView: { type: Object, required: true },
-    /**
-     * Bumped by the canvas whenever anything changed.
-     *
-     * The circuit lives in plain objects that Vue does not track, and both
-     * the node and the view arrive as the same objects every time, so there
-     * is nothing for Vue to notice. This prop is the signal to look again.
-     */
-    revision: { type: Number, default: 0 },
     selected: { type: Boolean, default: false },
   },
 

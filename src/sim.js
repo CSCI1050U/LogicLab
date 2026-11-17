@@ -32,6 +32,22 @@ import {
   risingEdge,
 } from './signal.js';
 import { SEQUENTIAL_PRIMITIVES } from './primitives.js';
+import { reactive } from 'vue';
+
+// The three objects below hold everything that changes: the circuits, the
+// components that can be placed, and where the canvas is looking. They are
+// wrapped so that writing to them is enough to redraw whatever is showing
+// them.
+//
+// Before this, the engine wrote to plain objects and the canvas was told to
+// repaint by hand, from two dozen call sites. Anything that changed state
+// without remembering to ask left the screen showing something that was no
+// longer true -- and a stale component is not a visible failure, it is a
+// correct-looking drawing of the wrong thing.
+//
+// Only this file imports Vue. The parts that are pure logic -- signal.js,
+// routing.js, primitives.js -- stay free of it, and the tests still drive
+// the engine under plain Node.
 
 // Re-exported so callers can reach the signal vocabulary through sim.js.
 export { UNKNOWN, isUnknown, normalizeSignal, invertSignal, lookupLogic, risingEdge };
@@ -66,7 +82,7 @@ export function getModuleSize(moduleDef) {
 // Hashmap of all logic gates with their truth tables and SVG graphics
 // SVG generated with help from GPT-5
 // this file is tha backbone of the website. most functions are contained here (expect for wiring)
-export let TRUTHTABLE = {
+export const TRUTHTABLE = reactive({
   "IN": {
     "Logic": {
       "0": 0,
@@ -315,13 +331,13 @@ export let TRUTHTABLE = {
     "Categories": [],
     "isWirePort": true
   }
-};
+});
 
-export let TABS = {
+export const TABS = reactive({
   tabs: {},
   activeTabId: null,
   nextTabId: 1
-};
+});
 
 export let STEP_BY_STEP_MODE = 0; 
 let moduleUpdateCallbacks = [];
@@ -343,7 +359,7 @@ export const WORLD_BOUNDS = {
   maxY: 2500
 };
 
-export let CANVAS_VIEW = {
+export const CANVAS_VIEW = reactive({
   zoom: 1.0,
   panX: 0,
   panY: 0,
@@ -354,7 +370,7 @@ export let CANVAS_VIEW = {
   // Actual pixel size of the canvas element (updated by Canvas.vue)
   canvasPixelWidth: 0,
   canvasPixelHeight: 0
-};
+});
 
 
 export function clampPan() {
