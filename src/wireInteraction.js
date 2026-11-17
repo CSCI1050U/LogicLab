@@ -24,7 +24,7 @@ import {
   getPreviewPath,
   computeRenderedWire
 } from './wireRenderer.js';
-import { pointAt } from './routing.js';
+import { pointAt, bendBase } from './routing.js';
 
 
 export function createWireInteractionState() {
@@ -121,12 +121,24 @@ export function startBranchDrag(state, parentWireId, branchT, event, canvasEl) {
   const origSource = wire.source;
   const origTarget = wire.target;
   
+  // The vertical the wire ran down before it was split, so the halves can
+  // be put back on it.
+  const wasVertical = rendered.points.length === 4 ? rendered.points[1].x : null;
+
   deleteWire(parentWireId);
-  
-  createWire(origSource.moduleKey, origSource.portIndex, wpKey, 0);
-  
-  createWire(wpKey, 0, origTarget.moduleKey, origTarget.portIndex);
-  
+
+  const beforeId = createWire(origSource.moduleKey, origSource.portIndex, wpKey, 0);
+  const afterId = createWire(wpKey, 0, origTarget.moduleKey, origTarget.portIndex);
+
+  // Branching splits one wire into two, and left to themselves the halves
+  // each route from scratch: the vertical they shared jumps to whichever
+  // half still has to cross it, at that half's own halfway point. The wire
+  // appears to rearrange itself the instant it is touched. Whichever half
+  // still spans the old vertical is bent back onto it.
+  if (wasVertical !== null) {
+    keepVertical(branchPoint.x <= wasVertical ? afterId : beforeId, wasVertical);
+  }
+
   resolve_node(wpKey);
   resolve_node(origTarget.moduleKey);
   
@@ -289,13 +301,16 @@ export function startCornerDrag(state, wireId, cornerIndex, event) {
   const end = getInputPortWorldPos(wire.target.moduleKey, wire.target.portIndex, getActiveSystem(), TRUTHTABLE);
 
   if (!wire.bend && start && end) {
-    const halfway = (start.x + end.x) / 2;
-    const level = (start.y + end.y) / 2;
+    // Measured from the same place planRoute will measure from, or the
+    // first pixel of the drag jumps the wire by the difference between
+    // the two -- and for a wire that doubles back the difference is the
+    // whole width of the gap it spans.
+    const base = bendBase(start, end);
 
     wire.bend = {
-      dx1: rendered.points[1].x - halfway,
-      dy: rendered.midY - level,
-      dx2: rendered.points[rendered.points.length - 2].x - halfway,
+      dx1: rendered.points[1].x - base.x1,
+      dy: rendered.midY - base.y,
+      dx2: rendered.points[rendered.points.length - 2].x - base.x2,
     };
     updateWireBend(wireId, wire.bend);
   }
@@ -356,6 +371,26 @@ export function updateHoverMousePos(state, x, y) {
 export function clearHoveredWire(state) {
   state.hoveredWireId = null;
   state.hoverMousePos = null;
+}
+
+/** Bend a wire so its vertical run sits at a given place. */
+function keepVertical(wireId, x) {
+  const wire = getWireById(wireId);
+  if (!wire) return;
+
+  const system = getActiveSystem();
+  const from = getOutputPortWorldPos(wire.source.moduleKey, wire.source.portIndex, system, TRUTHTABLE);
+  const to = getInputPortWorldPos(wire.target.moduleKey, wire.target.portIndex, system, TRUTHTABLE);
+  if (!from || !to) return;
+
+  // Only worth it if the vertical is somewhere this half actually reaches.
+  if (x <= from.x || x >= to.x) return;
+
+  const base = bendBase(from, to);
+  const bend = { dx1: x - base.x1, dy: 0, dx2: x - base.x2 };
+
+  wire.bend = bend;
+  updateWireBend(wireId, bend);
 }
 
 function createWirePortAtWorld(worldX, worldY) {

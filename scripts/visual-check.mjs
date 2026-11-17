@@ -381,6 +381,34 @@ async function run() {
     check('dragging from anywhere on a wire branches it', junctions() > had, had + ' -> ' + junctions());
   }
 
+  // --- nothing should jump on the first movement ---
+  //
+  // A drag that measures from somewhere other than where the wire is drawn
+  // leaps by the difference on its first pixel, then tracks the pointer
+  // perfectly afterwards -- which makes it look like a rendering glitch
+  // rather than the arithmetic mistake it is.
+  const steady = [...d.querySelectorAll('.wire-corners')].find((h) => h.querySelector('.corner'));
+  if (steady) {
+    const id = steady.dataset.wire;
+    const index = [...steady.querySelectorAll('.corner')].findIndex((c) => (c.dataset.moves || '').includes('y'));
+    const reachAt = () => d.querySelectorAll('.wire-corners[data-wire="' + id + '"] .corner')[index].querySelector('.corner-reach');
+
+    const from = centre(reachAt());
+    reachAt().dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, clientX: from.x, clientY: from.y }));
+    w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: from.x + 4, clientY: from.y + 4 }));
+    await wait(250);
+    const landed = centre(reachAt());
+    w.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: from.x + 4, clientY: from.y + 4 }));
+    await wait(200);
+
+    const travelled = Math.hypot(landed.x - from.x, landed.y - from.y);
+    check(
+      'a bend follows the pointer from the first movement',
+      travelled < 12,
+      'pointer went 5.7, bend went ' + travelled.toFixed(1)
+    );
+  }
+
   // --- moving a junction ---
   //
   // Branching leaves a junction on the wire. It is a thing on the canvas

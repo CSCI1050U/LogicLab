@@ -274,6 +274,29 @@ function planForward(start, end, obstacles, preferredMidX, takenChannels = []) {
  * would fling it somewhere arbitrary.
  */
 /**
+ * Where a wire's three runs sit before the user has moved anything.
+ *
+ * A bend is measured from here, not from the route the router chose,
+ * because measuring from the router's choice would move a wire that had
+ * been positioned on purpose whenever something changed nearby.
+ *
+ * Exported so that taking hold of a bend measures from exactly what
+ * drawing it will measure from. When the two disagree, the first pixel of
+ * a drag jumps the wire by the difference.
+ */
+export function bendBase(start, end) {
+  const hasRoom = end.x - start.x >= PORT_LEAD * 2;
+  const level = (start.y + end.y) / 2;
+
+  if (hasRoom) {
+    const halfway = (start.x + end.x) / 2;
+    return { x1: halfway, y: level, x2: halfway };
+  }
+
+  return { x1: start.x + PORT_LEAD, y: level, x2: end.x - PORT_LEAD };
+}
+
+/**
  * Build a route's points from where its three runs sit.
  *
  * A route is a vertical at `x1`, a horizontal across at `y`, and a second
@@ -323,16 +346,8 @@ export function planRoute(start, end, { obstacles = [], bend = null, takenChanne
     };
   }
 
-  const level = (start.y + end.y) / 2;
-
-  // A wire the user has bent is measured from where its shape would
-  // naturally sit, not from where the router would have put it. Measuring
-  // from the router's choice would move a positioned wire whenever
-  // something changed nearby, which is the opposite of positioning it.
   const base = moved
-    ? (hasRoom
-      ? { x1: (start.x + end.x) / 2, y: level, x2: (start.x + end.x) / 2 }
-      : { x1: start.x + PORT_LEAD, y: level, x2: end.x - PORT_LEAD })
+    ? bendBase(start, end)
     : (hasRoom
       ? planForward(start, end, obstacles, (start.x + end.x) / 2, takenChannels)
       : planAround(start, end, obstacles, takenChannels));
