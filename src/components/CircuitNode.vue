@@ -62,7 +62,7 @@
 </template>
 
 <script>
-import { TRUTHTABLE, getModuleSize, getWiresToPort } from '../sim.js';
+import { TRUTHTABLE, getModuleSize, getWiresToPort, worldToScreen } from '../sim.js';
 
 /** The seven segments, in the order 7SEG reports them. */
 const SEGMENT_SHAPES = [
@@ -134,11 +134,7 @@ export default {
     },
 
     screenPosition() {
-      const { panX, panY, zoom } = this.canvasView;
-      return {
-        x: (this.module.Position.x + panX) * zoom,
-        y: (this.module.Position.y + panY) * zoom,
-      };
+      return worldToScreen(this.module.Position.x, this.module.Position.y);
     },
 
     moduleStyle() {

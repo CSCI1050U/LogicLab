@@ -13,7 +13,8 @@ import {
   CURRENT_NODES,
   markEditTabAsModified,
   addModuleInstance,
-  deleteModuleAndConnections
+  deleteModuleAndConnections,
+  screenToWorld
 } from './sim.js';
 import { 
   getOutputPortScreenPos, 
@@ -165,10 +166,9 @@ export function handleWireDropOnCanvas(state) {
   const { fromKey, fromPort, detachedFrom } = state.draggingWire;
   const canvasView = CANVAS_VIEW;
   
-  const worldX = state.dragEndPoint.x / canvasView.zoom - canvasView.panX;
-  const worldY = state.dragEndPoint.y / canvasView.zoom - canvasView.panY;
+  const dropWorld = screenToWorld(state.dragEndPoint.x, state.dragEndPoint.y);
   
-  const wpKey = createWirePortAtWorld(worldX, worldY);
+  const wpKey = createWirePortAtWorld(dropWorld.x, dropWorld.y);
   if (!wpKey) {
     cancelWireDrag(state);
     return null;
@@ -202,8 +202,8 @@ export function getPreviewWirePath(state) {
   const sourceModule = getActiveSystem()[fromKey];
   const midXOffset = (() => {
     if (sourceModule?.Truth !== 'WIRE_PORT') return 0;
-    const startWorldX = startPos.x / canvasView.zoom - canvasView.panX;
-    const endWorldX = state.dragEndPoint.x / canvasView.zoom - canvasView.panX;
+    const startWorldX = screenToWorld(startPos.x, startPos.y).x;
+    const endWorldX = screenToWorld(state.dragEndPoint.x, state.dragEndPoint.y).x;
     const desiredMidXWorld = startWorldX + (endWorldX >= startWorldX ? 30 : -30);
     const worldOffset = desiredMidXWorld - ((startWorldX + endWorldX) / 2);
     return worldOffset * canvasView.zoom;

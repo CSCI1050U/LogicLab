@@ -5,7 +5,15 @@
 // panned and zoomed: the route is a property of the circuit, not of where
 // the user happens to be looking.
 
-import { getActiveWires, getActiveSystem, TRUTHTABLE, CANVAS_VIEW, getModuleSize } from './sim.js';
+import {
+  getActiveWires,
+  getActiveSystem,
+  TRUTHTABLE,
+  CANVAS_VIEW,
+  getModuleSize,
+  worldToScreen,
+  screenToWorld,
+} from './sim.js';
 import { planRoute, pathFromPoints, pointAt, totalLength, OBSTACLE_MARGIN } from './routing.js';
 
 /** Corner rounding, in world units. */
@@ -61,21 +69,18 @@ export function getInputPortWorldPos(moduleKey, portIndex, system, truthTable) {
   return portWorldPos(moduleKey, portIndex, 'INPUT_PORTS', system, truthTable);
 }
 
-function toScreen(point, canvasView) {
-  return {
-    x: (point.x + canvasView.panX) * canvasView.zoom,
-    y: (point.y + canvasView.panY) * canvasView.zoom,
-  };
+function toScreen(point) {
+  return worldToScreen(point.x, point.y);
 }
 
 export function getOutputPortScreenPos(moduleKey, portIndex, system, truthTable, canvasView) {
   const world = getOutputPortWorldPos(moduleKey, portIndex, system, truthTable);
-  return world ? toScreen(world, canvasView) : null;
+  return world ? toScreen(world) : null;
 }
 
 export function getInputPortScreenPos(moduleKey, portIndex, system, truthTable, canvasView) {
   const world = getInputPortWorldPos(moduleKey, portIndex, system, truthTable);
-  return world ? toScreen(world, canvasView) : null;
+  return world ? toScreen(world) : null;
 }
 
 /**
@@ -156,8 +161,8 @@ export function computeRenderedWire(wire, system, truthTable, canvasView, isHove
     midXOffset: wire.midXOffset || 0,
   });
 
-  const screenPoints = route.points.map((point) => toScreen(point, canvasView));
-  const mid = toScreen({ x: route.midX, y: route.midY }, canvasView);
+  const screenPoints = route.points.map((point) => toScreen(point));
+  const mid = toScreen({ x: route.midX, y: route.midY });
 
   const cursorDot = isHovered && mousePos
     ? computeCursorDot(screenPoints, mousePos.x, mousePos.y, mid.x, mid.y)
@@ -234,13 +239,12 @@ export function findNearestT(wireId, screenX, screenY) {
  * would be harder to aim with, not easier.
  */
 export function getPreviewPath(startX, startY, endX, endY, midXOffset = 0) {
-  const toWorld = (x, y) => ({
-    x: x / CANVAS_VIEW.zoom - CANVAS_VIEW.panX,
-    y: y / CANVAS_VIEW.zoom - CANVAS_VIEW.panY,
-  });
-
-  const route = planRoute(toWorld(startX, startY), toWorld(endX, endY), { midXOffset });
-  const screenPoints = route.points.map((point) => toScreen(point, CANVAS_VIEW));
+  const route = planRoute(
+    screenToWorld(startX, startY),
+    screenToWorld(endX, endY),
+    { midXOffset }
+  );
+  const screenPoints = route.points.map((point) => toScreen(point));
 
   return pathFromPoints(screenPoints, CORNER_RADIUS * CANVAS_VIEW.zoom);
 }

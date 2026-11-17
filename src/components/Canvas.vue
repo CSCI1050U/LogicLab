@@ -220,7 +220,9 @@ import {
   setZoomSmooth,
   snapToGrid,
   getWiresToPort,
-  getModuleSize
+  getModuleSize,
+  worldToScreen,
+  screenToWorld
 } from "../sim.js";
 import { getAllRenderedWires } from "../wireRenderer.js";
 import {
@@ -288,8 +290,7 @@ export default {
     },
     // TODO: when zoomed all the way out, theres a snapping feeling when you hit a wall
     worldBorderRect() {
-      const x = (WORLD_BOUNDS.minX + this.panX) * this.zoom;
-      const y = (WORLD_BOUNDS.minY + this.panY) * this.zoom;
+      const { x, y } = worldToScreen(WORLD_BOUNDS.minX, WORLD_BOUNDS.minY);
       const w = (WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX) * this.zoom;
       const h = (WORLD_BOUNDS.maxY - WORLD_BOUNDS.minY) * this.zoom;
       return { x, y, w, h };
@@ -468,8 +469,9 @@ export default {
       const screenX = e.clientX - rect.left;
       const screenY = e.clientY - rect.top;
       
-      const worldX = (screenX / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panX - moduleHalfW;
-      const worldY = (screenY / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panY - moduleHalfH;
+      const dropped = screenToWorld(screenX, screenY);
+      const worldX = dropped.x - moduleHalfW;
+      const worldY = dropped.y - moduleHalfH;
       
       const newModuleKey = addModuleInstance(moduleName, worldX, worldY);
       this.selectedModuleKey = newModuleKey;
@@ -489,8 +491,7 @@ export default {
       const screenX = e.clientX - rect.left;
       const screenY = e.clientY - rect.top;
       
-      const worldX = (screenX / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panX;
-      const worldY = (screenY / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panY;
+      const { x: worldX, y: worldY } = screenToWorld(screenX, screenY);
       
       this.offset.x = worldX - module.Position.x;
       this.offset.y = worldY - module.Position.y;
@@ -506,8 +507,7 @@ export default {
       const screenX = e.clientX - rect.left;
       const screenY = e.clientY - rect.top;
       
-      const worldX = (screenX / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panX;
-      const worldY = (screenY / this.CANVAS_VIEW.zoom) - this.CANVAS_VIEW.panY;
+      const { x: worldX, y: worldY } = screenToWorld(screenX, screenY);
       
       const x = worldX - this.offset.x;
       const y = worldY - this.offset.y;
@@ -548,8 +548,7 @@ export default {
       const moduleWidth = moduleSize.width;
       const moduleHeight = moduleSize.height;
       
-      const screenX = (worldX + this.CANVAS_VIEW.panX) * this.CANVAS_VIEW.zoom;
-      const screenY = (worldY + this.CANVAS_VIEW.panY) * this.CANVAS_VIEW.zoom;
+      const { x: screenX, y: screenY } = worldToScreen(worldX, worldY);
 
       const centerScreenX = screenX + (moduleWidth * this.CANVAS_VIEW.zoom) / 2;
       const centerScreenY = screenY + (moduleHeight * this.CANVAS_VIEW.zoom) / 2;
