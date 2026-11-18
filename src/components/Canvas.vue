@@ -204,8 +204,22 @@
         </g>
       </svg>
 
-      <div class="trash-zone" ref="trashZone">
-        Delete
+      <!-- Drop a component here to delete it. -->
+      <div
+        class="trash-zone"
+        :class="{ 'trash-zone-over': isOverTrash }"
+        ref="trashZone"
+        role="button"
+        aria-label="Delete"
+        title="Drag a component here to delete it"
+      >
+        <svg class="trash-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M4 7 H20" />
+          <path d="M10 4 H14 A1 1 0 0 1 15 5 V7 H9 V5 A1 1 0 0 1 10 4 Z" />
+          <path d="M6.5 7 L7.4 20 A1 1 0 0 0 8.4 21 H15.6 A1 1 0 0 0 16.6 20 L17.5 7" />
+          <path d="M10 10.5 V17.5" />
+          <path d="M14 10.5 V17.5" />
+        </svg>
       </div>
     </div>
     <!-- When user try to delete a tab -->
@@ -634,10 +648,6 @@ export default {
         absY > trashRect.top &&
         absY < trashRect.bottom;
 
-      // TODO: looks janky
-      this.$refs.trashZone.style.backgroundColor = this.isOverTrash
-        ? "#ff6666"
-        : "#f8f8f8";
     },
 
     deleteModule(key) {
@@ -1261,12 +1271,35 @@ export default {
   justify-content: center;
   font-size: 14px;
   font-weight: 600;
+  color: var(--trash-mark);
   opacity: 0.85;
-  transition: background-color 0.2s ease, transform 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
   z-index: 20;
 }
 
 .trash-zone:hover {
   transform: scale(1.1);
+}
+
+/* Carrying a component over it. Set as a class rather than written onto
+   the element's style, which had the light theme's colours written into
+   it and so repainted the zone white whenever a drag passed by in the
+   dark one. */
+.trash-zone-over {
+  background: var(--trash-bg-over);
+  border-color: var(--trash-border-over);
+  border-style: solid;
+  color: var(--trash-mark-over);
+  opacity: 1;
+}
+
+.trash-icon {
+  width: 34px;
+  height: 34px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 </style>

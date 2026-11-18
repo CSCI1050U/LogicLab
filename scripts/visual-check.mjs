@@ -546,6 +546,44 @@ async function run() {
     }
   }
 
+  // --- the delete zone ---
+  const bin = d.querySelector('.trash-zone');
+  if (bin) {
+    check('the delete zone shows a bin', !!bin.querySelector('.trash-icon'));
+    check('and says what it is for', !!bin.getAttribute('aria-label'), bin.getAttribute('aria-label') || 'nothing');
+
+    // Carrying a component over it should light it up. The highlight used
+    // to be written onto the element's style with the light theme's
+    // colours in it, which repainted the zone white in the dark one.
+    const victimNode = nodes()[0];
+    const binBox = bin.getBoundingClientRect();
+    const grabbed = centre(victimNode);
+
+    // Read from the border rather than the background. The background is
+    // in the zone's transition list, and a headless browser running on
+    // virtual time never advances a transition, so it stays at its old
+    // value however the rules change.
+    const quiet = w.getComputedStyle(bin).borderTopStyle;
+
+    victimNode.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, clientX: grabbed.x, clientY: grabbed.y }));
+    w.dispatchEvent(new w.PointerEvent('pointermove', {
+      bubbles: true,
+      clientX: binBox.left + binBox.width / 2,
+      clientY: binBox.top + binBox.height / 2,
+    }));
+    await wait(250);
+
+    const lit = w.getComputedStyle(bin).borderTopStyle;
+    check('it lights up when a component is carried over it', lit !== quiet, quiet + ' -> ' + lit);
+
+    // Put it back rather than dropping it in.
+    w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: grabbed.x, clientY: grabbed.y }));
+    w.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: grabbed.x, clientY: grabbed.y }));
+    await wait(250);
+
+    check('and goes quiet again afterwards', w.getComputedStyle(bin).borderTopStyle === quiet);
+  }
+
   // --- deleting ---
   nodes()[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
   await wait(200);

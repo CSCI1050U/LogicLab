@@ -319,6 +319,10 @@ export default {
   /* Trash */
   --trash-bg: #f8f8f8;
   --trash-border: #ccc;
+  --trash-mark: #8a8a8a;
+  --trash-bg-over: #ffe3e3;
+  --trash-border-over: #e05252;
+  --trash-mark-over: #c62828;
 }
 
 /* === DARK MODE CSS VARIABLES === */
@@ -449,6 +453,10 @@ export default {
 
   --trash-bg: #2a2a48;
   --trash-border: #3a3a60;
+  --trash-mark: #9a9ab8;
+  --trash-bg-over: #5a2230;
+  --trash-border-over: #e06a6a;
+  --trash-mark-over: #ff9a9a;
 }
 
 /* === MODULE ART ===
