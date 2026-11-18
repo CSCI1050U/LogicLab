@@ -229,9 +229,15 @@ has left its port and a component's box reaches further than the symbol
 drawn in it, so a bend often sits over the very component it is leaving.
 
 A wire the user has bent is measured from where its shape would naturally
-sit, not from where the router would have put it, and is routed before the
-rest so the others route around it. Both matter for the same reason:
-positioning a wire is worth nothing if something else then moves it.
+sit, not from where the router would have put it. Positioning a wire is
+worth nothing if something else then moves it.
+
+Wires that would run along the same channel are nudged apart, settled once
+over all of them together rather than each choosing in turn from where the
+others have landed. Resolved one at a time, each choice changes the next
+wire's options and the whole set re-settles on every pointer move. A wire
+that gives way steps aside by a whole gap and stays there until the way is
+clear, rather than sliding along a pixel at a time.
 
 A press on a wire that does not move does nothing, so clicking one by
 accident will not leave a junction behind.

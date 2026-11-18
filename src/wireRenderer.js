@@ -13,7 +13,7 @@ import {
   worldToScreen,
   screenToWorld,
 } from './sim.js';
-import { planRoute, pathFromPoints, pointAt, totalLength, distanceToSegment, OBSTACLE_MARGIN } from './routing.js';
+import { planRoute, pathFromPoints, pointAt, totalLength, spreadChannels, OBSTACLE_MARGIN } from './routing.js';
 
 /** Corner rounding, in world units. */
 const CORNER_RADIUS = 10;
@@ -157,7 +157,7 @@ export function computeCursorDot(points, pointerX, pointerY, corners = []) {
   return { x: snap.x, y: snap.y, t: bestT };
 }
 
-export function computeRenderedWire(wire, system, truthTable, isHovered = false, pointerPos = null, obstacles = null, takenChannels = []) {
+export function computeRenderedWire(wire, system, truthTable, isHovered = false, pointerPos = null, obstacles = null, channel = null) {
   const start = getOutputPortWorldPos(wire.source.moduleKey, wire.source.portIndex, system, truthTable);
   const end = getInputPortWorldPos(wire.target.moduleKey, wire.target.portIndex, system, truthTable);
   if (!start || !end) return null;
@@ -172,7 +172,7 @@ export function computeRenderedWire(wire, system, truthTable, isHovered = false,
   const route = planRoute(start, end, {
     obstacles: inTheWay,
     bend: wire.bend,
-    takenChannels,
+    channel,
   });
 
   // The pointer arrives in screen coordinates; everything else here is in
@@ -209,35 +209,41 @@ export function getAllRenderedWires(hoveredWireId = null, pointerPos = null) {
   // set of components.
   const obstacles = collectObstacles(system, TRUTHTABLE);
 
-  // Channels already in use, so a wire that has to double back does not end
-  // up drawn along one that already does.
-  //
-  // Wires the user has positioned are worked out first and the rest route
-  // around them. Doing it the other way round would let an automatic wire
-  // settle somewhere, then have a placed wire land on top of it -- and
-  // moving a wire to separate it from another only helps if the other one
-  // then stays out of the way.
-  const bent = (wire) => !!(wire.bend && (wire.bend.dx1 || wire.bend.dy || wire.bend.dx2));
   const all = Object.values(wires);
-  const placedFirst = [...all.filter(bent), ...all.filter((wire) => !bent(wire))];
 
-  const takenChannels = [];
-  const byId = new Map();
-
-  for (const wire of placedFirst) {
+  // Route everything first, then settle the wires that run along a channel
+  // against each other in one pass. Letting each wire choose from where the
+  // others had landed meant one wire moving changed the next one's choice,
+  // and the whole set re-settled on every pointer move.
+  const first = all.map((wire) => {
     const isHovered = wire.id === hoveredWireId;
-    const result = computeRenderedWire(
-      wire, system, TRUTHTABLE, isHovered, isHovered ? pointerPos : null, obstacles, takenChannels
+    return {
+      wire,
+      isHovered,
+      result: computeRenderedWire(
+        wire, system, TRUTHTABLE, isHovered, isHovered ? pointerPos : null, obstacles
+      ),
+    };
+  });
+
+  // Only wires that go around have a channel to share.
+  const sharing = first.filter((entry) => entry.result && entry.result.points.length > 4);
+
+  const settled = spreadChannels(
+    sharing.map((entry) => ({ y: entry.result.midY, fixed: entry.result.placedByHand }))
+  );
+
+  sharing.forEach((entry, i) => {
+    if (settled[i] === entry.result.midY) return;
+
+    // Only the wires that had to move are drawn again.
+    entry.result = computeRenderedWire(
+      entry.wire, system, TRUTHTABLE, entry.isHovered,
+      entry.isHovered ? pointerPos : null, obstacles, settled[i]
     );
-    if (!result) continue;
+  });
 
-    if (result.points.length > 4) takenChannels.push(result.midY);
-    byId.set(wire.id, result);
-  }
-
-  // Drawn in the order the wires are held, so routing order does not change
-  // what sits on top of what.
-  return all.map((wire) => byId.get(wire.id)).filter(Boolean);
+  return first.map((entry) => entry.result).filter(Boolean);
 }
 
 /** How far along a wire a screen point falls, as a fraction of its length. */

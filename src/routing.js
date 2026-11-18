@@ -38,8 +38,11 @@ export const STRAIGHT_TOLERANCE = 6;
  * How far apart two wires are kept when they would otherwise run along the
  * same channel. Two wires drawn on top of each other read as one wire, and
  * a latch is two wires doubling back through the same gap.
+ *
+ * Enough to tell two wires apart and no more. They are drawn two units
+ * wide, so this is a clear gap either side.
  */
-export const CHANNEL_SPACING = 14;
+export const CHANNEL_SPACING = 7;
 
 /** Does an axis-aligned segment pass through a rectangle? */
 export function segmentHitsRect(ax, ay, bx, by, rect) {
@@ -178,7 +181,7 @@ function ranked(candidates, preferred) {
  * is also the fallback when something sits across the whole gap between two
  * ports, where no single vertical run can get past.
  */
-function planAround(start, end, obstacles, taken = []) {
+function planAround(start, end, obstacles) {
   const outX = start.x + PORT_LEAD;
   const inX = end.x - PORT_LEAD;
 
@@ -190,27 +193,67 @@ function planAround(start, end, obstacles, taken = []) {
     candidates.push(rect.y + rect.height + OBSTACLE_MARGIN);
   }
 
-  // Somewhere to go when the obvious channel is already in use.
-  for (const y of taken) {
-    candidates.push(y - CHANNEL_SPACING);
-    candidates.push(y + CHANNEL_SPACING);
-  }
-
-  const crowding = (y) => taken.filter((other) => Math.abs(other - y) < CHANNEL_SPACING).length;
-
+  // A wire picks its channel from what is in its way, and nothing else.
+  // Choosing it from where other wires sit, as this used to, means one
+  // wire moving changes the next one's choice, which changes the next --
+  // so dragging a wire sets the others twitching. Keeping them apart is a
+  // separate step, done once over all of them: see spreadChannels.
   let best = null;
   for (const candidate of ranked(candidates, preferred)) {
     const points = aroundPoints(start, end, candidate);
-    // Passing through a component is much worse than sharing a channel, so
-    // clearing the way wins over staying tidy.
-    const score = countCollisions(points, obstacles) * 10 + crowding(candidate);
+    const score = countCollisions(points, obstacles);
     if (best === null || score < best.score) {
-      best = { points, score, channelY: candidate };
+      best = { score, channelY: candidate };
       if (score === 0) break;
     }
   }
 
   return { x1: outX, y: best.channelY, x2: inX };
+}
+
+/**
+ * Nudge wires apart that would otherwise run along the same channel.
+ *
+ * Done once, over all of them together, rather than each wire choosing in
+ * turn from where the others have landed. Resolved one at a time, each
+ * choice changes the next wire's options and the whole set re-settles on
+ * every pointer move; done in one pass from a sorted list, a wire moves
+ * when another crosses it and not otherwise.
+ *
+ * `entries` are { y, fixed } in any order, and the returned array matches
+ * it. A wire the user has placed is fixed: the others move around it,
+ * never it around them.
+ */
+export function spreadChannels(entries, spacing = CHANNEL_SPACING) {
+  const result = entries.map((entry) => entry.y);
+
+  // Wires the user has placed are settled first and never moved, so the
+  // ones giving way see all of them and not just the ones that happen to
+  // sort earlier.
+  const taken = entries.filter((entry) => entry.fixed).map((entry) => entry.y);
+
+  const clear = (y) => taken.every((other) => Math.abs(other - y) >= spacing);
+
+  const giving = entries
+    .map((entry, index) => ({ ...entry, index }))
+    .filter((entry) => !entry.fixed)
+    .sort((a, b) => a.y - b.y || a.index - b.index);
+
+  for (const entry of giving) {
+    // A whole gap at a time, from where this wire wanted to be. Stepping
+    // aside by just enough instead would slide the wire along as the other
+    // one approached; a wire that gives way should move once and stay
+    // there until the way is clear again.
+    let y = entry.y;
+    for (let step = 1; step <= entries.length && !clear(y); step++) {
+      y = entry.y + step * spacing;
+    }
+
+    result[entry.index] = y;
+    taken.push(y);
+  }
+
+  return result;
 }
 
 /**
@@ -220,7 +263,7 @@ function planAround(start, end, obstacles, taken = []) {
  * components, preferring one near the halfway point so wires stay tidy and
  * predictable.
  */
-function planForward(start, end, obstacles, preferredMidX, takenChannels = []) {
+function planForward(start, end, obstacles, preferredMidX) {
   const lowX = start.x + PORT_LEAD;
   const highX = end.x - PORT_LEAD;
 
@@ -247,7 +290,7 @@ function planForward(start, end, obstacles, preferredMidX, takenChannels = []) {
 
   // Something spans the whole gap, so no vertical run between the two ports
   // can clear it. Go over or under instead, and keep whichever is tidier.
-  const around = planAround(start, end, obstacles, takenChannels);
+  const around = planAround(start, end, obstacles);
   const aroundPts = pointsFrom(start, end, around.x1, around.y, around.x2);
   if (countCollisions(aroundPts, obstacles) < best.score) return around;
 
@@ -328,7 +371,7 @@ function pointsFrom(start, end, x1, y, x2) {
  * and all -- a wire that moved on its own after being positioned would be
  * worse than one that runs somewhere awkward.
  */
-export function planRoute(start, end, { obstacles = [], bend = null, takenChannels = [] } = {}) {
+export function planRoute(start, end, { obstacles = [], bend = null, channel = null } = {}) {
   const hasRoom = end.x - start.x >= PORT_LEAD * 2;
   const moved = !!(bend && (bend.dx1 || bend.dy || bend.dx2));
 
@@ -349,12 +392,14 @@ export function planRoute(start, end, { obstacles = [], bend = null, takenChanne
   const base = moved
     ? bendBase(start, end)
     : (hasRoom
-      ? planForward(start, end, obstacles, (start.x + end.x) / 2, takenChannels)
-      : planAround(start, end, obstacles, takenChannels));
+      ? planForward(start, end, obstacles, (start.x + end.x) / 2)
+      : planAround(start, end, obstacles));
 
   let x1 = base.x1;
   let x2 = base.x2;
-  let y = base.y;
+  // A channel handed in has already been settled against the other wires,
+  // so it wins over the one this wire would have chosen alone.
+  let y = (!moved && channel !== null && base.x1 !== base.x2) ? channel : base.y;
 
   if (moved) {
     x1 += bend.dx1 || 0;

@@ -3,6 +3,8 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  spreadChannels,
+  CHANNEL_SPACING,
   planRoute,
   countCollisions,
   segmentHitsRect,
@@ -237,31 +239,76 @@ describe('dragging a bend', () => {
 });
 
 describe('wires that would share a channel', () => {
-  test('two wires doubling back through the same gap are kept apart', () => {
-    // Both feedback wires of a latch: same region, opposite directions.
-    const first = planRoute({ x: 200, y: 40 }, { x: 40, y: 140 });
-    const second = planRoute({ x: 200, y: 140 }, { x: 40, y: 40 }, {
-      takenChannels: [first.midY],
-    });
+  const at = (...ys) => ys.map((y) => ({ y, fixed: false }));
 
-    assert.notEqual(
-      second.midY,
-      first.midY,
-      'the second wire should not run along the first one'
-    );
-    assert.ok(
-      Math.abs(second.midY - first.midY) >= 10,
-      `they should be far enough apart to read as two wires (${first.midY} and ${second.midY})`
-    );
+  test('two in the same place are nudged apart', () => {
+    const [first, second] = spreadChannels(at(100, 100));
+
+    assert.equal(first, 100, 'the first stays where it wanted to be');
+    assert.equal(second - first, CHANNEL_SPACING, 'the second moves clear by exactly the gap');
   });
 
-  test('a clear channel is still preferred when nothing is in it', () => {
-    const alone = planRoute({ x: 200, y: 40 }, { x: 40, y: 140 });
-    const elsewhere = planRoute({ x: 200, y: 40 }, { x: 40, y: 140 }, {
-      takenChannels: [5000],
-    });
+  test('wires that are already clear are left alone', () => {
+    assert.deepEqual(spreadChannels(at(100, 400)), [100, 400]);
+  });
 
-    assert.equal(alone.midY, elsewhere.midY, 'a distant wire should not push this one around');
+  test('the answer does not depend on the order they arrive in', () => {
+    const forwards = spreadChannels(at(100, 102, 104));
+    const backwards = spreadChannels(at(104, 102, 100)).reverse();
+
+    assert.deepEqual(forwards, backwards);
+  });
+
+  test('a wire the user has placed does not move; the others move around it', () => {
+    const spread = spreadChannels([
+      { y: 100, fixed: true },
+      { y: 100, fixed: false },
+    ]);
+
+    assert.equal(spread[0], 100, 'the placed wire stays exactly where it was put');
+    assert.ok(spread[1] > 100, 'the other one gives way');
+  });
+
+  test('dragging one wire past another makes it give way once and come back once', () => {
+    // The jitter this replaced: each wire used to choose its channel from
+    // where the others had landed, so one moving changed the next one's
+    // choice, which changed the next, and the whole set re-settled on
+    // every pointer move.
+    const settled = [];
+    for (let dragged = 60; dragged <= 140; dragged += 1) {
+      settled.push(spreadChannels([
+        { y: dragged, fixed: true },
+        { y: 100, fixed: false },
+      ])[1]);
+    }
+
+    const moves = settled.filter((y, i) => i > 0 && y !== settled[i - 1]);
+    assert.ok(moves.length > 0, 'it did give way as the other wire arrived');
+
+    // Every change is a whole gap. Stepping aside by just enough would
+    // slide the wire along, a pixel for every pixel the other one moved,
+    // which is what this looked like before.
+    for (let i = 1; i < settled.length; i++) {
+      const step = Math.abs(settled[i] - settled[i - 1]);
+      assert.ok(
+        step === 0 || step % CHANNEL_SPACING === 0,
+        `it moved by ${step}, which is not a whole gap, at step ${i}`
+      );
+    }
+
+    // And it only ever sits at a whole number of gaps from where it wanted
+    // to be, so there are a handful of places it can be, not a hundred.
+    const places = new Set(settled);
+    assert.ok(places.size <= 4, `it settled in ${places.size} different places`);
+  });
+
+  test('the same wires always settle the same way', () => {
+    // Nothing here depends on what was worked out last time, so the same
+    // circuit drawn twice looks the same both times.
+    const once = spreadChannels(at(100, 100, 106, 300));
+    const again = spreadChannels(at(100, 100, 106, 300));
+
+    assert.deepEqual(once, again);
   });
 });
 
