@@ -409,6 +409,77 @@ async function run() {
     );
   }
 
+  // --- branching should not rearrange the wire ---
+  //
+  // Splitting a wire leaves two halves. Left to themselves each routes from
+  // scratch, so the vertical they shared jumps to whichever half still
+  // crosses it, at that half's own halfway point, and the wire appears to
+  // rearrange itself the moment it is touched.
+  //
+  // Found by looking for a vertical run at the same place afterwards, not
+  // by comparing path text: the text changes anyway when a wire is split,
+  // and a comparison that cannot tell the difference reports success it
+  // has not established.
+  // Where a path runs vertically, found by walking it. Reading a point at
+  // some fraction of its length instead would miss: a wire's vertical can
+  // be a tenth of its length, so halfway along is not on it.
+  const verticalRuns = (pathEl) => {
+    const length = pathEl.getTotalLength();
+    const m = pathEl.getScreenCTM();
+    const found = [];
+    let previous = null;
+
+    for (let i = 0; i <= 240; i++) {
+      const at = pathEl.getPointAtLength((length * i) / 240);
+      const here = { x: at.x * m.a + at.y * m.c + m.e, y: at.x * m.b + at.y * m.d + m.f };
+
+      if (previous && Math.abs(here.x - previous.x) < 0.5 && Math.abs(here.y - previous.y) > 0.2) {
+        found.push(here.x);
+      }
+      previous = here;
+    }
+    return found;
+  };
+
+  const runsNear = (pathEl, x) => verticalRuns(pathEl).some((at) => Math.abs(at - x) < 2);
+
+  const zWire = [...d.querySelectorAll('.wire-group')].find(
+    (g) => (g.querySelector('.wire-path').getAttribute('d').match(/Q/g) || []).length === 2
+  );
+
+  if (!zWire) {
+    results.push('SKIP  branching leaves the rest of the wire where it was   [no Z wire here]');
+  } else {
+    const line = zWire.querySelector('.wire-path');
+    const verticalX = verticalRuns(line)[0];
+    const strip = zWire.querySelector('.wire-reach');
+
+    // Only the halves count. Any number of other wires run vertically
+    // somewhere near, and asking whether any wire at all still has a
+    // vertical there answers yes whatever happened to this one.
+    const before = new Set([...d.querySelectorAll('.wire-group')].map((g) => g.dataset.wire));
+
+    // Branch from the first horizontal, well before the vertical.
+    const spot = pointOnPath(line, 0.1);
+    strip.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, clientX: spot.x, clientY: spot.y }));
+    w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: spot.x, clientY: spot.y + 40 }));
+    await wait(300);
+
+    const halves = [...d.querySelectorAll('.wire-group')].filter((g) => !before.has(g.dataset.wire));
+    const stillThere = halves.some((g) => runsNear(g.querySelector('.wire-path'), verticalX));
+
+    check(
+      'branching leaves the rest of the wire where it was',
+      halves.length > 0 && verticalX !== undefined && stillThere,
+      verticalX === undefined
+        ? 'no vertical found to compare'
+        : 'it ran down at x=' + verticalX.toFixed(0) + ', ' + halves.length + ' new wires'
+    );
+
+    w.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: spot.x, clientY: spot.y + 40 }));
+    await wait(250);
+  }
+
   // --- moving a junction ---
   //
   // Branching leaves a junction on the wire. It is a thing on the canvas
