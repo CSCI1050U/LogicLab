@@ -44,6 +44,26 @@ export const STRAIGHT_TOLERANCE = 6;
  */
 export const CHANNEL_SPACING = 7;
 
+/**
+ * How far a wire has to run straight out of each of its ends, sideways.
+ *
+ * A port facing east or west has a front to the side: a wire leaves an
+ * output forwards and comes into an input from the front, so it keeps a
+ * lead there.
+ *
+ * Two ends need none. A junction is a dot sitting on a wire, with no front
+ * and no back, so a wire may leave one at any angle. And a port on a
+ * component turned to face north or south has its front above or below it,
+ * so the wire leaves going up or down -- its lead is in y, and holding it
+ * away sideways as well would put a step in a line that should run
+ * straight out of the port.
+ */
+function leadsFor(freeStart, freeEnd) {
+  return { out: freeStart ? 0 : PORT_LEAD, in: freeEnd ? 0 : PORT_LEAD };
+}
+
+const PORT_LEADS = leadsFor(false, false);
+
 /** Does an axis-aligned segment pass through a rectangle? */
 export function segmentHitsRect(ax, ay, bx, by, rect) {
   const loX = Math.min(ax, bx);
@@ -133,7 +153,23 @@ function cornersOf(points) {
       { index: 4, moves: ['x2'] },
     ];
 
-  return held.map(({ index, moves }) => ({
+  // A route can hold a turn that is not there: a wire leaving a port that
+  // faces up or down has its first run already in that port's column, so
+  // the turn at the end of it has no length on either side. Offering it
+  // would put a handle on top of the port, where it would take the press
+  // meant for the port itself.
+  const real = ({ index }) => {
+    const previous = points[index - 1];
+    const corner = points[index];
+    const next = points[index + 1];
+
+    const into = Math.abs(corner.x - previous.x) + Math.abs(corner.y - previous.y);
+    const outOf = Math.abs(next.x - corner.x) + Math.abs(next.y - corner.y);
+
+    return into > 0.5 && outOf > 0.5;
+  };
+
+  return held.filter(real).map(({ index, moves }) => ({
     x: points[index].x,
     y: points[index].y,
     moves,
@@ -152,9 +188,9 @@ function directPoints(start, end, midX) {
 }
 
 /** Out of the source, along a clear channel, and in to the target. */
-function aroundPoints(start, end, channelY) {
-  const outX = start.x + PORT_LEAD;
-  const inX = end.x - PORT_LEAD;
+function aroundPoints(start, end, channelY, leads = PORT_LEADS) {
+  const outX = start.x + leads.out;
+  const inX = end.x - leads.in;
 
   return [
     { x: start.x, y: start.y },
@@ -181,9 +217,9 @@ function ranked(candidates, preferred) {
  * is also the fallback when something sits across the whole gap between two
  * ports, where no single vertical run can get past.
  */
-function planAround(start, end, obstacles) {
-  const outX = start.x + PORT_LEAD;
-  const inX = end.x - PORT_LEAD;
+function planAround(start, end, obstacles, leads = PORT_LEADS) {
+  const outX = start.x + leads.out;
+  const inX = end.x - leads.in;
 
   const preferred = (start.y + end.y) / 2;
   const candidates = [preferred];
@@ -200,7 +236,7 @@ function planAround(start, end, obstacles) {
   // separate step, done once over all of them: see spreadChannels.
   let best = null;
   for (const candidate of ranked(candidates, preferred)) {
-    const points = aroundPoints(start, end, candidate);
+    const points = aroundPoints(start, end, candidate, leads);
     const score = countCollisions(points, obstacles);
     if (best === null || score < best.score) {
       best = { score, channelY: candidate };
@@ -257,15 +293,33 @@ export function spreadChannels(entries, spacing = CHANNEL_SPACING) {
 }
 
 /**
+ * A wire leaving or meeting a port that faces up or down.
+ *
+ * Such a port is left, or met, going vertically, which means the wire's
+ * vertical run is in that port's own column -- there is nothing to choose.
+ * A south facing input feeding a gate to its right therefore gets what it
+ * should: one run straight down, one corner, one run across.
+ *
+ * With a turned port at both ends there are two columns to use, the
+ * source's and the target's, and the wire steps between them halfway.
+ */
+function planTurned(start, end, upOut, upIn) {
+  const x1 = upOut ? start.x : end.x;
+  const x2 = upIn ? end.x : x1;
+
+  return { x1, y: (start.y + end.y) / 2, x2 };
+}
+
+/**
  * A wire with room to run forwards: out, across, in.
  *
  * The vertical run is placed in whichever channel clears the most
  * components, preferring one near the halfway point so wires stay tidy and
  * predictable.
  */
-function planForward(start, end, obstacles, preferredMidX) {
-  const lowX = start.x + PORT_LEAD;
-  const highX = end.x - PORT_LEAD;
+function planForward(start, end, obstacles, preferredMidX, leads = PORT_LEADS) {
+  const lowX = start.x + leads.out;
+  const highX = end.x - leads.in;
 
   const candidates = [preferredMidX];
   for (const rect of obstacles) {
@@ -290,7 +344,7 @@ function planForward(start, end, obstacles, preferredMidX) {
 
   // Something spans the whole gap, so no vertical run between the two ports
   // can clear it. Go over or under instead, and keep whichever is tidier.
-  const around = planAround(start, end, obstacles);
+  const around = planAround(start, end, obstacles, leads);
   const aroundPts = pointsFrom(start, end, around.x1, around.y, around.x2);
   if (countCollisions(aroundPts, obstacles) < best.score) return around;
 
@@ -327,8 +381,15 @@ function planForward(start, end, obstacles, preferredMidX) {
  * drawing it will measure from. When the two disagree, the first pixel of
  * a drag jumps the wire by the difference.
  */
-export function bendBase(start, end) {
-  const hasRoom = end.x - start.x >= PORT_LEAD * 2;
+export function bendBase(
+  start,
+  end,
+  { fromJunction = false, toJunction = false, upOut = false, upIn = false } = {}
+) {
+  if (upOut || upIn) return planTurned(start, end, upOut, upIn);
+
+  const leads = leadsFor(fromJunction, toJunction);
+  const hasRoom = end.x - start.x >= leads.out + leads.in;
   const level = (start.y + end.y) / 2;
 
   if (hasRoom) {
@@ -336,7 +397,7 @@ export function bendBase(start, end) {
     return { x1: halfway, y: level, x2: halfway };
   }
 
-  return { x1: start.x + PORT_LEAD, y: level, x2: end.x - PORT_LEAD };
+  return { x1: start.x + leads.out, y: level, x2: end.x - leads.in };
 }
 
 /**
@@ -370,15 +431,35 @@ function pointsFrom(start, end, x1, y, x2) {
  * a bend they have dragged is kept exactly where they put it, obstacles
  * and all -- a wire that moved on its own after being positioned would be
  * worse than one that runs somewhere awkward.
+ *
+ * `fromJunction` and `toJunction` say that an end of this wire is a
+ * junction rather than a port, which frees that end of the lead a port
+ * requires.
  */
-export function planRoute(start, end, { obstacles = [], bend = null, channel = null } = {}) {
-  const hasRoom = end.x - start.x >= PORT_LEAD * 2;
+export function planRoute(
+  start,
+  end,
+  {
+    obstacles = [],
+    bend = null,
+    channel = null,
+    fromJunction = false,
+    toJunction = false,
+    upOut = false,
+    upIn = false,
+  } = {}
+) {
+  const leads = leadsFor(fromJunction || upOut, toJunction || upIn);
+  const hasRoom = end.x - start.x >= leads.out + leads.in;
   const moved = !!(bend && (bend.dx1 || bend.dy || bend.dx2));
+  const turned = upOut || upIn;
 
   // Near enough to level to draw as one run. Worked out from where the
   // ports actually are, so moving a component far enough out of line turns
   // the corner back again on its own.
-  if (hasRoom && !moved && Math.abs(end.y - start.y) <= STRAIGHT_TOLERANCE) {
+  // A turned port is left going up or down, so a wire out of one is never
+  // a single run across however level its two ends are.
+  if (!turned && hasRoom && !moved && Math.abs(end.y - start.y) <= STRAIGHT_TOLERANCE) {
     return {
       points: [{ x: start.x, y: start.y }, { x: end.x, y: end.y }],
       midX: (start.x + end.x) / 2,
@@ -390,10 +471,12 @@ export function planRoute(start, end, { obstacles = [], bend = null, channel = n
   }
 
   const base = moved
-    ? bendBase(start, end)
-    : (hasRoom
-      ? planForward(start, end, obstacles, (start.x + end.x) / 2)
-      : planAround(start, end, obstacles));
+    ? bendBase(start, end, { fromJunction, toJunction, upOut, upIn })
+    : (turned
+      ? planTurned(start, end, upOut, upIn)
+      : (hasRoom
+        ? planForward(start, end, obstacles, (start.x + end.x) / 2, leads)
+        : planAround(start, end, obstacles, leads)));
 
   let x1 = base.x1;
   let x2 = base.x2;
@@ -408,8 +491,15 @@ export function planRoute(start, end, { obstacles = [], bend = null, channel = n
 
     // However it is dragged, a wire still leaves its output forwards and
     // comes into its input from the front.
-    x1 = Math.max(x1, start.x + PORT_LEAD);
-    x2 = Math.min(x2, end.x - PORT_LEAD);
+    //
+    // A junction is neither. It is a dot sitting on a wire, with no side
+    // that counts as its front, so a wire may leave one or meet one at any
+    // angle -- including straight up or down, which is what the two halves
+    // of a branched wire need when the branch was taken off its vertical.
+    // Holding them back by a lead here is what used to leave a step in a
+    // line that was straight before it was touched.
+    x1 = Math.max(x1, start.x + leads.out);
+    x2 = Math.min(x2, end.x - leads.in);
   }
 
   const points = pointsFrom(start, end, x1, y, x2);
@@ -418,6 +508,10 @@ export function planRoute(start, end, { obstacles = [], bend = null, channel = n
     points,
     midX: (x1 + x2) / 2,
     midY: y,
+    // The three runs this route is made of, which is everything about its
+    // shape that is not fixed by where its two ends are. Branching reads
+    // it, so the halves can be put back on the shape they were cut from.
+    shape: { x1, y, x2 },
     corners: cornersOf(points),
     placedByHand: moved,
   };

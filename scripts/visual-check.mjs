@@ -11,6 +11,8 @@
 // Usage:
 //   node scripts/visual-check.mjs                 one shot of the demo circuit
 //   node scripts/visual-check.mjs --circuit latch the feedback-loop circuit
+//   node scripts/visual-check.mjs --circuit wide  gates with many inputs
+//   node scripts/visual-check.mjs --circuit facing components turned each way
 //   node scripts/visual-check.mjs --zoom 4        click zoom in 4 times first
 //   node scripts/visual-check.mjs --dark          dark mode
 //   node scripts/visual-check.mjs --out shot.png  where to write it
@@ -40,6 +42,7 @@ const interact = !!arg('interact', false);
 const circuitName = arg('circuit', 'demo');
 const zoomClicks = Number(arg('zoom', 0)) || 0;
 const dark = !!arg('dark', false);
+const dockEdge = arg('dock', null);
 const outPath = resolve(String(arg('out', join(root, 'visual-check.png'))));
 const width = Number(arg('width', 1400)) || 1400;
 const height = Number(arg('height', 860)) || 860;
@@ -81,6 +84,60 @@ async function buildCircuit(name) {
     sim.createWire(n1, 0, q, 0);
     sim.createWire(n2, 0, qb, 0);
     set(s, 1); set(r, 0);
+  } else if (name === 'wide') {
+    // A sum of products, which is what wide gates are for. Three product
+    // terms of three literals each, gathered by one three-input OR. Also
+    // shows a gate that has been grown while wired, and the tallest gate
+    // the panel offers.
+    const ins = [];
+    for (let i = 0; i < 3; i++) ins.push(place('IN', 100, 120 + i * 70));
+
+    const terms = [];
+    for (let term = 0; term < 3; term++) {
+      const gate = place('AND', 340, 90 + term * 200);
+      sim.setModuleInputCount(gate, 3);
+      ins.forEach((from, port) => sim.createWire(from, 0, gate, port));
+      terms.push(gate);
+    }
+
+    const sum = place('OR', 580, 220);
+    sim.setModuleInputCount(sum, 3);
+    terms.forEach((term, port) => sim.createWire(term, 0, sum, port));
+
+    const out = place('OUT', 820, 300);
+    sim.createWire(sum, 0, out, 0);
+
+    const twelve = place('NAND', 980, 80);
+    sim.setModuleInputCount(twelve, 12);
+    sim.setModuleLabel(twelve, 'twelve inputs', 'bottom');
+
+    ins.forEach((key, i) => set(key, i === 1 ? 0 : 1));
+  } else if (name === 'facing') {
+    // The same gate pointed four ways, each wired and labelled, plus an
+    // input and an output turned to match. A turned component keeps its
+    // port order, so the wires should land on the same ports they would
+    // facing east.
+    const points = ['east', 'south', 'west', 'north'];
+
+    points.forEach((point, column) => {
+      const x = 120 + column * 260;
+
+      const a = place('IN', x, 110);
+      const b = place('IN', x, 270);
+      const gate = place('AND', x + 20, 420);
+      const out = place('OUT', x + 20, 570);
+
+      sim.setModuleFacing(gate, point);
+      sim.setModuleFacing(a, point);
+      sim.setModuleFacing(out, point);
+
+      sim.createWire(a, 0, gate, 0);
+      sim.createWire(b, 0, gate, 1);
+      sim.createWire(gate, 0, out, 0);
+
+      sim.setModuleLabel(a, point);
+      set(a, 1); set(b, column % 2 === 0 ? 1 : 0);
+    });
   } else if (name === 'levels') {
     // Pairs at increasing drops, for seeing where a wire stops being drawn
     // as one straight run and starts turning a corner. An input's output
@@ -166,6 +223,32 @@ const pointOnPath = (pathEl, fraction) => {
 };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * Which way a drawn path sets off: across, or up and down.
+ *
+ * That is what a preview promises about the port it was started at, and
+ * the one part of its shape that does not depend on what it will be
+ * dropped on or what it has to route around.
+ */
+const setsOff = (path) => {
+  const numbers = (path || '').match(/-?[\\d.]+/g);
+  if (!numbers || numbers.length < 4) return null;
+
+  const start = { x: Number(numbers[0]), y: Number(numbers[1]) };
+
+  // The first point that is actually somewhere else. A wire out of a port
+  // that faces up or down begins in that port's own column, so its first
+  // step has no length and says nothing about which way it is going.
+  for (let i = 2; i + 1 < numbers.length; i += 2) {
+    const dx = Number(numbers[i]) - start.x;
+    const dy = Number(numbers[i + 1]) - start.y;
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+    return Math.abs(dx) > Math.abs(dy) ? 'across' : 'down';
+  }
+
+  return 'nowhere';
+};
+
 async function run() {
   const d = frame.contentDocument, w = frame.contentWindow;
 
@@ -181,6 +264,237 @@ async function run() {
 
   check('the circuit is drawn', nodes().length > 0 && wires() > 0, nodes().length + ' components, ' + wires() + ' wires');
   check('the palette is filled', d.querySelectorAll('.module-item, [class*=module-card], .modules-list *').length > 0);
+
+  // --- labelling a component ---
+  //
+  // A label is set against the drawing, not against the box the drawing
+  // sits in: the room either side of a symbol is for its leads, and a
+  // label set against the box ends up a long way from the thing it names.
+  // Measured against the symbol's ink, which is what a reader sees.
+  const inkOf = (el) => {
+    const b = el.getBBox();
+    const m = el.getScreenCTM();
+    const at = (x, y) => ({ x: x * m.a + y * m.c + m.e, y: x * m.b + y * m.d + m.f });
+    const one = at(b.x, b.y);
+    const two = at(b.x + b.width, b.y + b.height);
+
+    return {
+      left: Math.min(one.x, two.x),
+      right: Math.max(one.x, two.x),
+      top: Math.min(one.y, two.y),
+      bottom: Math.max(one.y, two.y),
+    };
+  };
+
+  const lamp = nodes().find((node) => node.dataset.type === 'OUT');
+
+  if (!lamp) {
+    results.push('SKIP  a label sits beside what it names   [no output here]');
+  } else {
+    lamp.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    await wait(250);
+
+    const labelButton = [...d.querySelectorAll('button')].find((b) => /Label/.test(b.textContent));
+    labelButton.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    await wait(250);
+
+    const typed = d.querySelector('.label-input');
+    typed.value = 'result';
+    typed.dispatchEvent(new w.Event('input', { bubbles: true }));
+
+    const chosen = [...d.querySelectorAll('.label-side-btn')].find((b) => b.classList.contains('label-side-btn-active'));
+    check('an output facing east offers its label on the right', /Right/.test(chosen?.textContent || ''),
+      'it offered ' + (chosen?.textContent.trim() || 'nothing'));
+
+    d.querySelector('.label-save-btn').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    await wait(400);
+
+    // The component itself has to survive being labelled. It once went
+    // missing until something else was clicked, which is the kind of
+    // fault that reads as the tool losing your work.
+    const symbol = lamp.querySelector('.node-symbol');
+    const stillDrawn = symbol && symbol.getBBox().width > 0 && !!symbol.querySelector('svg');
+    check('the component is still drawn once it has been labelled', stillDrawn,
+      symbol ? 'ink ' + Math.round(symbol.getBBox().width) + ' wide' : 'no symbol');
+
+    const ink = inkOf(lamp.querySelector('.node-symbol'));
+    const tag = lamp.querySelector('.node-label').getBoundingClientRect();
+
+    check('and puts it there', tag.left >= ink.right - 1,
+      'symbol ends at ' + Math.round(ink.right) + ', label starts at ' + Math.round(tag.left));
+    check('close enough to read as its own', tag.left - ink.right < 16,
+      Math.round(tag.left - ink.right) + ' units away');
+  }
+
+  // --- dragging a component out of the palette ---
+  //
+  // What follows the pointer should be the component that will land, at
+  // the size it will land at, ghosted because it has not landed yet. It
+  // used to be a square with the drawing squashed into it.
+  const tile = d.querySelector('.module-item');
+
+  if (!tile) {
+    results.push('SKIP  what is dragged looks like what will be dropped   [no palette]');
+  } else {
+    let shown = null;
+    const carrier = {
+      setData() {},
+      setDragImage(element, x, y) {
+        shown = {
+          width: parseFloat(element.style.width),
+          height: parseFloat(element.style.height),
+          opacity: parseFloat(element.style.opacity),
+          heldX: x,
+          heldY: y,
+          viewBox: element.querySelector('svg')?.getAttribute('viewBox'),
+        };
+      },
+    };
+
+    const started = new w.DragEvent('dragstart', { bubbles: true, cancelable: true });
+    Object.defineProperty(started, 'dataTransfer', { value: carrier });
+    tile.dispatchEvent(started);
+
+    if (!shown || !shown.viewBox) {
+      results.push('SKIP  what is dragged looks like what will be dropped   [no drag image]');
+    } else {
+      const [, , boxW, boxH] = shown.viewBox.trim().split(/[\\s,]+/).map(Number);
+
+      check('what is dragged is the shape of what will be dropped',
+        Math.abs(shown.width / shown.height - boxW / boxH) < 0.02,
+        shown.width + 'x' + shown.height + ' against a ' + boxW + 'x' + boxH + ' drawing');
+
+      check('and the size it will be dropped at', shown.width === boxW && shown.height === boxH,
+        shown.width + 'x' + shown.height);
+
+      check('and ghosted, because it has not landed yet', shown.opacity > 0 && shown.opacity < 1,
+        'opacity ' + shown.opacity);
+
+      check('and held at its middle, where the drop puts it',
+        Math.abs(shown.heldX - shown.width / 2) < 1 && Math.abs(shown.heldY - shown.height / 2) < 1,
+        'held at ' + Math.round(shown.heldX) + ',' + Math.round(shown.heldY));
+    }
+  }
+
+  // --- the name under a component in the palette ---
+  //
+  // The name sits in a box with its overflow clipped, so a box shorter
+  // than the line it holds cuts the tails off letters like g and p. The
+  // line is the same height whichever letters are in it, so any tile
+  // answers for all of them.
+  const firstName = d.querySelector('.module-name');
+
+  if (!firstName) {
+    results.push('SKIP  a component name is not clipped by its box   [no palette]');
+  } else {
+    check('a component name is not clipped by its box',
+      firstName.scrollHeight <= firstName.clientHeight,
+      'box ' + firstName.clientHeight + ', line ' + firstName.scrollHeight);
+  }
+
+  // --- where the palette sits ---
+  //
+  // Docking is layout, and layout is what a screenshot shows and nothing
+  // else checks. Each edge is driven and then measured: a palette that
+  // claims to be on the left but is drawn in the middle would pass any
+  // test of its own markup.
+  const palette = d.querySelector('.modules-container');
+  const dockPicker = d.querySelector('.dock-select');
+
+  check('the palette can be put against any of the four edges',
+    !!dockPicker && dockPicker.options.length === 4,
+    (dockPicker ? dockPicker.options.length : 0) + ' offered');
+
+  // Down the left to begin with: the right is where the properties panel
+  // opens, and the two cannot share it.
+  check('and starts down the left', !!palette && palette.classList.contains('dock-left'),
+    palette ? palette.className : 'no palette');
+
+  if (palette && dockPicker && dockPicker.options.length === 4) {
+    const canvasArea = () => d.querySelector('.canvas').getBoundingClientRect();
+
+    const dockTo = async (where) => {
+      dockPicker.value = where;
+      dockPicker.dispatchEvent(new w.Event('change', { bubbles: true }));
+      await wait(450);
+
+      const p = palette.getBoundingClientRect();
+      const c = canvasArea();
+      return {
+        left: p.left - c.left,
+        right: c.right - p.right,
+        top: p.top - c.top,
+        bottom: c.bottom - p.bottom,
+        upright: p.height > p.width,
+      };
+    };
+
+    const NEAR = 40;
+
+    const top = await dockTo('top');
+    check('along the top, it sits at the top and runs across',
+      top.top < NEAR && !top.upright, 'top gap ' + Math.round(top.top));
+
+    const left = await dockTo('left');
+    check('down the left, it sits at the left and stands up',
+      left.left < NEAR && left.upright, 'left gap ' + Math.round(left.left));
+
+    // Standing up, the components go two abreast: a window is far taller
+    // than a component, and a single file wastes half the width.
+    const tiles = [...d.querySelectorAll('.module-item')].map((t) => t.getBoundingClientRect());
+    check('and the components go two abreast',
+      tiles.length > 1 && Math.abs(tiles[0].top - tiles[1].top) < 2 && tiles[1].left > tiles[0].left,
+      tiles.length + ' shown');
+
+    // The delete corner is a drop target, and a palette drawn over it
+    // cannot be dropped through. They share the bottom left, so the one
+    // that moved has to stop short of the one that did not.
+    const bin = d.querySelector('.trash-zone').getBoundingClientRect();
+    const over = palette.getBoundingClientRect();
+    const clash = !(over.right < bin.left || over.left > bin.right ||
+                    over.bottom < bin.top || over.top > bin.bottom);
+    check('and leaves the delete corner clear', !clash,
+      'palette ends at ' + Math.round(over.bottom) + ', the corner starts at ' + Math.round(bin.top));
+
+    // The paging arrow sits in the padding at the end of the strip. Get
+    // the sizing wrong and the strip overflows its box, far enough for
+    // the arrow to land on top of the first component -- which looks like
+    // a stray mark rather than a control.
+    const pager = d.querySelector('.scroll-arrow-left').getBoundingClientRect();
+    check('and the paging arrow is clear of them',
+      tiles.length > 0 && tiles[0].top >= pager.bottom,
+      'arrow ends at ' + Math.round(pager.bottom) + ', first component starts at ' +
+        (tiles.length ? Math.round(tiles[0].top) : '?'));
+
+    const right = await dockTo('right');
+    check('down the right, it sits at the right and stands up',
+      right.right < NEAR && right.upright, 'right gap ' + Math.round(right.right));
+
+    const bottom = await dockTo('bottom');
+    check('along the bottom, it sits at the bottom and runs across',
+      bottom.bottom < NEAR && !bottom.upright, 'bottom gap ' + Math.round(bottom.bottom));
+
+    // Put back where it was found, so the checks that follow see the
+    // circuit laid out the way they expect.
+    check('and it never covers the bar along the top', top.top >= 0, 'it reached ' + Math.round(top.top));
+  }
+
+  // The simulation controls belong in the bar along the top. They used to
+  // float over the canvas, where they covered the top of every circuit --
+  // which is invisible to every other check here, because the circuit is
+  // still drawn underneath them.
+  const bar = d.querySelector('.tab-bar');
+  const panel = d.querySelector('.control-panel');
+  const canvasBox = d.querySelector('.canvas');
+
+  check('the simulation controls sit in the bar along the top', !!bar && bar.contains(panel));
+  check('so nothing covers the top of the circuit',
+    !!panel && !!canvasBox &&
+      panel.getBoundingClientRect().bottom <= canvasBox.getBoundingClientRect().top + 1,
+    panel && canvasBox
+      ? 'controls end at ' + Math.round(panel.getBoundingClientRect().bottom) +
+        ', canvas starts at ' + Math.round(canvasBox.getBoundingClientRect().top)
+      : 'not found');
 
   // --- selecting and moving ---
   const node = nodes()[3];
@@ -204,8 +518,11 @@ async function run() {
   check('dragging moves it as far as the pointer went', dx === 60 && dy === 40, 'moved ' + dx + ',' + dy);
 
   // --- drawing a wire ---
-  const dff = nodes().find((n) => n.textContent.includes('flip-flop'));
-  const source = nodes().find((n) => n.querySelectorAll('.port').length === 1);
+  // Found by type rather than by how many ports they have: a gate can be
+  // given any number of inputs, so a three-input AND has four ports like
+  // the display does, and a count no longer names a component.
+  const dff = nodes().find((n) => n.dataset.type === 'DFF');
+  const source = nodes().find((n) => n.dataset.type === 'IN');
   if (dff && source) {
     const target = [...dff.querySelectorAll('.port')][2];
     const sp = centre(source.querySelector('.port')), tp = centre(target);
@@ -214,10 +531,68 @@ async function run() {
     w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: (sp.x + tp.x) / 2, clientY: (sp.y + tp.y) / 2 }));
     await wait(200);
     check('a preview follows the pointer while drawing', !!d.querySelector('.wire-preview'));
+
     w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: tp.x, clientY: tp.y }));
+    await wait(150);
+
+    // The preview is a promise about where the wire will go. Read with the
+    // pointer already over the port it is about to be dropped on, because
+    // that is the moment the promise is made. Planned any differently from
+    // the wire it becomes, it jumps on release, which makes one hard to aim.
+    const promised = d.querySelector('.wire-preview')?.getAttribute('d');
+
     target.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: tp.x, clientY: tp.y }));
     await wait(300);
     check('dropping on a free port makes a wire', wires() === wiresBefore + 1, wiresBefore + ' -> ' + wires());
+
+    // Which way the wire sets off from the port it was started at. That is
+    // what the preview promises and what used to be broken: a wire out of
+    // a port facing south was shown leaving sideways and snapped to
+    // running straight down the moment it was let go. Where its first turn
+    // lands depends on what it has to route around, and the drop target is
+    // not known while the pointer is still moving, so the rest of the
+    // shape is not compared.
+    const shown = setsOff(promised);
+    const made = [...d.querySelectorAll('.wire-path')]
+      .map((p) => p.getAttribute('d'))
+      .filter((path) => promised && path.startsWith(promised.slice(0, promised.indexOf('L'))));
+
+    check('and the wire it makes sets off the way it was shown',
+      !!shown && made.length > 0 && made.every((path) => setsOff(path) === shown),
+      'shown ' + shown + ', made ' + made.map(setsOff).join('/'));
+  }
+
+  // --- what a preview promises about a turned port ---
+  //
+  // A component turned to face north or south is left going up or down. A
+  // preview planned without knowing that shows the wire setting off
+  // sideways, and it snaps to the right shape the moment it is let go,
+  // which makes a wire hard to aim.
+  const turnedSource = nodes().find(
+    (node) =>
+      node.querySelectorAll('.port').length === 1 &&
+      /rotate/.test(node.querySelector('.node-symbol')?.getAttribute('transform') || '')
+  );
+
+  if (!turnedSource) {
+    results.push('SKIP  a preview out of a turned port sets off the way it faces   [none here]');
+  } else {
+    const port = turnedSource.querySelector('.port');
+    const pp = centre(port);
+
+    port.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, clientX: pp.x, clientY: pp.y }));
+    // Well to the right and below, where a wire that ignored the facing
+    // would set off across rather than down.
+    w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: pp.x + 220, clientY: pp.y + 160 }));
+    await wait(250);
+
+    const shape = d.querySelector('.wire-preview')?.getAttribute('d');
+    check('a preview out of a turned port sets off the way it faces', setsOff(shape) === 'down',
+      'it set off ' + setsOff(shape));
+
+    // Let go over nothing, so the circuit is as it was.
+    w.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: pp.x + 220, clientY: pp.y + 160 }));
+    await wait(200);
   }
 
   // --- the controls that appear on a wire ---
@@ -242,7 +617,11 @@ async function run() {
     // The handle lives in its own layer above every wire, so it is found
     // by the wire's id rather than inside the wire's own group.
     const handleLayer = d.querySelector('.wire-corners[data-wire="' + group.dataset.wire + '"]');
-    check('hovering a wire shows its corners', !!handleLayer?.querySelector('.corner-reach'));
+    if (!/Q/.test(line.getAttribute('d'))) {
+      results.push('SKIP  hovering a wire shows its corners   [this wire runs straight]');
+    } else {
+      check('hovering a wire shows its corners', !!handleLayer?.querySelector('.corner-reach'));
+    }
     check('hovering a wire shows a branch dot', !!dot);
     if (dot) {
       const junctionsBefore = junctions();
@@ -259,12 +638,12 @@ async function run() {
   //
   // Taking hold of a wire where it meets an input port lifts it off, and
   // dropping it on another port reconnects it there.
-  // A component whose ports are all inputs, so index three is certainly a
-  // free input and not an output. The flip-flop also has five ports, three
-  // of them inputs, which is how this check once ended up dropping a wire
-  // on an output and passing for the wrong reason.
-  const sevenSeg = nodes().find((n) => n.querySelectorAll('.port').length === 4);
-  const wired = nodes().find((n) => n.querySelectorAll('.port').length === 3 && !n.textContent.includes('flip-flop'));
+  // The display's ports are all inputs, so index three is certainly a free
+  // input and not an output. Picking it by port count once landed on the
+  // flip-flop, which has five ports and only three inputs, and the check
+  // passed for the wrong reason.
+  const sevenSeg = nodes().find((n) => n.dataset.type === '7SEG');
+  const wired = nodes().find((n) => n.dataset.type === 'AND');
 
   if (sevenSeg && wired) {
     const grab = [...wired.querySelectorAll('.port')][0];
@@ -287,8 +666,8 @@ async function run() {
   //
   // Signals run one way, but a wire can be drawn from either end. Starting
   // at an empty input and dropping on an output makes the same wire.
-  const sink = nodes().find((n) => n.querySelectorAll('.port').length === 4);
-  const driver = nodes().find((n) => n.querySelectorAll('.port').length === 1);
+  const sink = nodes().find((n) => n.dataset.type === '7SEG');
+  const driver = nodes().find((n) => n.dataset.type === 'IN');
 
   if (sink && driver) {
     const emptyInput = [...sink.querySelectorAll('.port')][2];
@@ -428,30 +807,51 @@ async function run() {
     const m = pathEl.getScreenCTM();
     const found = [];
     let previous = null;
+    let run = null;
 
     for (let i = 0; i <= 240; i++) {
       const at = pathEl.getPointAtLength((length * i) / 240);
       const here = { x: at.x * m.a + at.y * m.c + m.e, y: at.x * m.b + at.y * m.d + m.f };
+      const down = previous && Math.abs(here.x - previous.x) < 0.5 && Math.abs(here.y - previous.y) > 0.2;
 
-      if (previous && Math.abs(here.x - previous.x) < 0.5 && Math.abs(here.y - previous.y) > 0.2) {
-        found.push(here.x);
+      // Collected as runs with a length, not as loose samples. A corner is
+      // rounded, and the top of that curve is briefly vertical too, so a
+      // wire whose vertical is shorter than the rounding has no straight
+      // part at all while still offering a sample that looks like one.
+      if (!down) {
+        run = null;
+      } else if (run && Math.abs(run.x - here.x) < 0.5) {
+        run.length += Math.abs(here.y - previous.y);
+      } else {
+        run = { x: here.x, length: Math.abs(here.y - previous.y) };
+        found.push(run);
       }
+
       previous = here;
     }
     return found;
   };
 
-  const runsNear = (pathEl, x) => verticalRuns(pathEl).some((at) => Math.abs(at - x) < 2);
+  /** Long enough that it is the wire's own run and not the top of a curve. */
+  const STRAIGHT_ENOUGH = 12;
+
+  const runsNear = (pathEl, x) =>
+    verticalRuns(pathEl).some((run) => Math.abs(run.x - x) < 2 && run.length >= STRAIGHT_ENOUGH / 2);
 
   const zWire = [...d.querySelectorAll('.wire-group')].find(
     (g) => (g.querySelector('.wire-path').getAttribute('d').match(/Q/g) || []).length === 2
   );
 
+  const zLine = zWire && zWire.querySelector('.wire-path');
+  const straightRun = zLine && verticalRuns(zLine).find((run) => run.length >= STRAIGHT_ENOUGH);
+
   if (!zWire) {
     results.push('SKIP  branching leaves the rest of the wire where it was   [no Z wire here]');
+  } else if (!straightRun) {
+    results.push('SKIP  branching leaves the rest of the wire where it was   [its vertical is all corner]');
   } else {
-    const line = zWire.querySelector('.wire-path');
-    const verticalX = verticalRuns(line)[0];
+    const line = zLine;
+    const verticalX = straightRun.x;
     const strip = zWire.querySelector('.wire-reach');
 
     // Only the halves count. Any number of other wires run vertically
@@ -584,6 +984,112 @@ async function run() {
     check('and goes quiet again afterwards', w.getComputedStyle(bin).borderTopStyle === quiet);
   }
 
+  // --- changing how many inputs a gate has ---
+  //
+  // The gate has to be redrawn with the new ports, and the wires into the
+  // ports that no longer exist have to go. Both are easy to half-do: the
+  // ports can change while the artwork stays the size it was, or the ports
+  // can vanish with wires still pointing at them.
+  // Clicked one at a time, with a wait between: the panel is redrawn a
+  // tick after the click, so asking straight away reports the component
+  // selected before this one.
+  let gate = null;
+  for (const node of nodes()) {
+    node.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    await wait(200);
+    if (d.querySelector('#gate-inputs')) { gate = node; break; }
+  }
+
+  if (!gate) {
+    results.push('SKIP  a gate can be given more inputs   [no gate on this circuit]');
+  } else {
+    const picker = d.querySelector('#gate-inputs');
+    const portCount = () => gate.querySelectorAll('.port').length;
+    const artHeight = () => gate.querySelector('.node-symbol svg').getAttribute('height');
+
+    const startedWith = portCount();
+    const startedTall = artHeight();
+    const startedWires = wires();
+
+    const choose = async (value) => {
+      picker.value = String(value);
+      picker.dispatchEvent(new w.Event('change', { bubbles: true }));
+      await wait(300);
+    };
+
+    await choose(6);
+    check('choosing more inputs adds the ports', portCount() === 7, startedWith + ' -> ' + portCount() + ' ports');
+    check('and the gate is drawn taller to hold them', artHeight() !== startedTall, startedTall + ' -> ' + artHeight());
+
+    // Put a wire on one of the new ports, so that shrinking the gate has
+    // something to take away whatever circuit this is run against.
+    const feed = nodes().find((node) => node.dataset.type === 'IN');
+    const lastInput = [...gate.querySelectorAll('.port')][5];
+    if (feed && lastInput) {
+      const fp = centre(feed.querySelector('.port'));
+      const lp = centre(lastInput);
+      feed.querySelector('.port').dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, clientX: fp.x, clientY: fp.y }));
+      w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: (fp.x + lp.x) / 2, clientY: (fp.y + lp.y) / 2 }));
+      await wait(200);
+      w.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, clientX: lp.x, clientY: lp.y }));
+      lastInput.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, clientX: lp.x, clientY: lp.y }));
+      await wait(300);
+    }
+
+    const wiresBefore = wires();
+    check('a wire can be drawn to a port that was just added', wiresBefore > startedWires, startedWires + ' -> ' + wiresBefore);
+
+    await choose(1);
+    check('choosing fewer inputs removes the ports', portCount() === 2, '7 -> ' + portCount() + ' ports');
+    check('and cuts the wires that were on them', wires() < wiresBefore, wiresBefore + ' -> ' + wires());
+    check('and says so', !!d.querySelector('.toast, .toast-notification, [class*=toast]'));
+  }
+
+  // --- turning a component ---
+  //
+  // The symbol has to turn, the box it sits in has to swap its sides, and
+  // the wires on it have to stay put. The first two can happen without the
+  // third: the ports are read in one place and the artwork drawn in
+  // another, and a turn that reaches only one of them leaves a gate whose
+  // wires meet it nowhere near its leads.
+  const spinner = d.querySelector('#module-facing');
+  if (!spinner) {
+    results.push('SKIP  a component can be turned   [nothing selected offers it]');
+  } else {
+    const turned = nodes().find((node) => node.classList.contains('is-selected')) || gate;
+    const box = () => turned.querySelector('.grab-area');
+    const side = (name) => Number(box().getAttribute(name));
+    const symbol = () => turned.querySelector('.node-symbol');
+
+    const wasWide = side('width');
+    const wasTall = side('height');
+    const heldWires = wires();
+
+    spinner.value = 'north';
+    spinner.dispatchEvent(new w.Event('change', { bubbles: true }));
+    await wait(350);
+
+    check('turning a component swaps its box', side('width') === wasTall && side('height') === wasWide,
+      wasWide + 'x' + wasTall + ' -> ' + side('width') + 'x' + side('height'));
+    check('and turns the symbol with it', /rotate/.test(symbol().getAttribute('transform') || ''),
+      symbol().getAttribute('transform') || 'no transform');
+    check('and leaves its wires alone', wires() === heldWires, heldWires + ' -> ' + wires());
+
+    // A port is only in the right place if a wire drawn to it lands there.
+    // Comparing the numbers to each other would pass while both were wrong.
+    const port = [...turned.querySelectorAll('.port')][0];
+    const pb = port.getBoundingClientRect();
+    const tb = turned.getBoundingClientRect();
+    check('its ports move with it', pb.top + pb.height / 2 > tb.top + tb.height / 2,
+      'first port is ' + (pb.top + pb.height / 2 > tb.top + tb.height / 2 ? 'below' : 'above') + ' the middle');
+
+    spinner.value = 'east';
+    spinner.dispatchEvent(new w.Event('change', { bubbles: true }));
+    await wait(350);
+    check('and turning it back restores the box', side('width') === wasWide && side('height') === wasTall,
+      side('width') + 'x' + side('height'));
+  }
+
   // --- deleting ---
   nodes()[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
   await wait(200);
@@ -591,6 +1097,186 @@ async function run() {
   w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
   await wait(300);
   check('Delete removes the selected component', nodes().length === countBefore - 1, countBefore + ' -> ' + nodes().length);
+
+  // --- saving a circuit out ---
+  //
+  // The browser is never asked to download anything: the check reads the
+  // name off the link the export builds, which is the part that can be
+  // wrong without anyone noticing until a folder fills with files all
+  // called the same thing.
+  const named = [];
+  const realCreate = d.createElement.bind(d);
+  d.createElement = (tag) => {
+    const made = realCreate(tag);
+    if (String(tag).toLowerCase() === 'a') {
+      made.click = () => named.push(made.getAttribute('download') || made.download || '');
+    }
+    return made;
+  };
+
+  const exporter = [...d.querySelectorAll('button')].find(
+    (b) => /export|save|download/i.test(b.getAttribute('title') || b.textContent || '')
+  );
+
+  const picture = [...d.querySelectorAll('button')].find(
+    (b) => /picture/i.test(b.getAttribute('title') || '')
+  );
+
+  if (!exporter) {
+    results.push('SKIP  an exported circuit is named after its tab   [no export control found]');
+  } else {
+    const tabName = d.querySelector('.tab-name')?.textContent.replace(/[^\x20-\x7e]/g, '').trim();
+    exporter.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    await wait(300);
+
+    check('an exported circuit is named after its tab',
+      named.length > 0 && named[0] === tabName + '.json',
+      'tab "' + tabName + '" gave "' + (named[0] ?? 'nothing') + '"');
+
+    if (!picture) {
+      results.push('SKIP  a picture of the circuit can be saved too   [no control for it]');
+    } else {
+      picture.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+      await wait(300);
+      check('a picture of the circuit can be saved too',
+        named.length > 1 && named[1] === tabName + '.svg',
+        'it gave "' + (named[1] ?? 'nothing') + '"');
+    }
+  }
+
+  // The two file arrows have to point opposite ways, or one of them is
+  // telling the user the wrong thing.
+  // Read from the arrow head, not from the line under it: the line is
+  // drawn in whichever direction happened to be convenient, and says
+  // nothing about which way the arrow points.
+  const arrowOf = (button) => {
+    const head = button?.querySelector('polyline');
+    if (!head) return null;
+
+    const ys = (head.getAttribute('points') || '')
+      .trim()
+      .split(/[\\s,]+/)
+      .map(Number)
+      .filter((_, i) => i % 2 === 1);
+
+    if (ys.length < 3) return null;
+    return ys[1] < ys[0] ? 'up' : 'down';
+  };
+
+  const opener = [...d.querySelectorAll('button')].find(
+    (b) => /open/i.test(b.getAttribute('title') || '')
+  );
+
+  check('opening a file and saving one point opposite ways',
+    !!opener && !!exporter && arrowOf(opener) === 'up' && arrowOf(exporter) === 'down',
+    'open points ' + arrowOf(opener) + ', save points ' + arrowOf(exporter));
+
+  d.createElement = realCreate;
+
+  // --- taking a change back ---
+  //
+  // Undo restores a snapshot of the whole circuit, so what is worth
+  // driving here is the way in: the button, the keyboard, and whether
+  // either of them reaches the engine at all.
+  const titled = (start) =>
+    [...d.querySelectorAll('button')].find((b) => (b.getAttribute('title') || '').startsWith(start));
+
+  const undoBtn = titled('Undo');
+  const redoBtn = titled('Redo');
+
+  check('the control bar offers undo and redo', !!undoBtn && !!redoBtn);
+
+  if (undoBtn && redoBtn) {
+    check('undo is live once something has been changed', !undoBtn.disabled);
+
+    const deleted = nodes().length;
+    undoBtn.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    await wait(350);
+    check('pressing it brings back what was deleted', nodes().length === deleted + 1,
+      deleted + ' -> ' + nodes().length);
+
+    // Again, by keyboard this time.
+    nodes()[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    await wait(200);
+    const held = nodes().length;
+    w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+    await wait(300);
+
+    w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    await wait(350);
+    check('Ctrl+Z does the same', nodes().length === held, held + ' -> ' + nodes().length);
+
+    check('redo is offered once something has been taken back', !redoBtn.disabled);
+    w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, shiftKey: true, bubbles: true }));
+    await wait(350);
+    check('and Ctrl+Shift+Z puts it forward again', nodes().length === held - 1,
+      held + ' -> ' + nodes().length);
+  }
+
+  // --- a window too narrow for one row ---
+  //
+  // The bar takes another row rather than squeezing its controls out of
+  // reach. What has to hold whatever height it ends up at is the palette,
+  // which floats over the circuit and must not be drawn under the bar.
+  const barHeight = () => d.querySelector('.tab-bar').getBoundingClientRect().height;
+  const paletteTop = () => d.querySelector('.modules-container').getBoundingClientRect().top;
+  const barBottom = () => d.querySelector('.tab-bar').getBoundingClientRect().bottom;
+
+  // Docked to the top, where being under the bar would show.
+  const picker = d.querySelector('.dock-select');
+  picker.value = 'top';
+  picker.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await wait(400);
+
+  const roomy = barHeight();
+  check('the palette clears the bar', paletteTop() >= barBottom() - 1,
+    'bar ends at ' + Math.round(barBottom()) + ', palette starts at ' + Math.round(paletteTop()));
+
+  const fullWidth = frame.style.width;
+  frame.style.width = '560px';
+  await wait(600);
+
+  const cramped = barHeight();
+  check('and the bar takes another row when there is not the width for one',
+    cramped > roomy + 4, Math.round(roomy) + ' -> ' + Math.round(cramped));
+  check('and the palette still clears it', paletteTop() >= barBottom() - 1,
+    'bar ends at ' + Math.round(barBottom()) + ', palette starts at ' + Math.round(paletteTop()));
+
+  frame.style.width = fullWidth;
+  await wait(400);
+
+  // --- a wheel turned over the palette ---
+  //
+  // The palette floats over the canvas and is a child of it, so its wheel
+  // events reach the canvas too. Scrolling a palette is not zooming a
+  // circuit.
+  const zoomNow = () => d.querySelector('.zoom-display')?.textContent.trim();
+
+  const overPalette = d.querySelector('.module-item') || d.querySelector('.modules-panel');
+  if (!overPalette) {
+    results.push('SKIP  turning the wheel over the palette leaves the zoom alone   [no palette]');
+  } else {
+    const before = zoomNow();
+    const spot = centre(overPalette);
+
+    for (const deltaY of [-120, -120, 120]) {
+      overPalette.dispatchEvent(new w.WheelEvent('wheel', {
+        bubbles: true, cancelable: true, deltaY, clientX: spot.x, clientY: spot.y,
+      }));
+      await wait(150);
+    }
+
+    check('turning the wheel over the palette leaves the zoom alone', zoomNow() === before,
+      before + ' -> ' + zoomNow());
+
+    // And the canvas still zooms where it should.
+    const canvasSpot = d.querySelector('.canvas');
+    canvasSpot.dispatchEvent(new w.WheelEvent('wheel', {
+      bubbles: true, cancelable: true, deltaY: -240, clientX: 400, clientY: 300,
+    }));
+    await wait(250);
+    check('but the canvas still zooms', zoomNow() !== before, before + ' -> ' + zoomNow());
+  }
 
   report();
 }
@@ -609,6 +1295,7 @@ function driverPage(circuitJson) {
 try {
   localStorage.setItem('circuit-data', ${JSON.stringify(circuitJson)});
   localStorage.setItem('darkMode', ${JSON.stringify(String(dark))});
+  ${dockEdge ? `localStorage.setItem('moduleDock', ${JSON.stringify(String(dockEdge))});` : ''}
 } catch (e) {}
 
 const frame = document.getElementById('app');
@@ -691,7 +1378,7 @@ function basePath() {
   return '';
 }
 
-const work = mkdtempSync(join(tmpdir(), 'circuitsim-visual-'));
+const work = mkdtempSync(join(tmpdir(), 'logiclab-visual-'));
 const base = basePath();
 const site = join(work, 'app');
 const appDir = base ? join(site, base) : site;
@@ -715,11 +1402,14 @@ function stagingDir() {
     const snapDir = join(homedir(), 'snap', name, 'common');
     if (existsSync(snapDir)) return mkdtempSync(join(snapDir, 'shot-'));
   }
-  return mkdtempSync(join(tmpdir(), 'circuitsim-shot-'));
+  return mkdtempSync(join(tmpdir(), 'logiclab-shot-'));
 }
 
 const staging = join(stagingDir(), 'shot.png');
-const budget = interact ? 14000 : 4000 + Math.abs(zoomClicks) * 300;
+// The checks drive the app step by step, with a wait after each one, so
+// the time they need grows as more are added. Generous, because running
+// out of it reports the app as never having loaded.
+const budget = interact ? 30000 : 4000 + Math.abs(zoomClicks) * 300;
 
 // Checking prints its findings; looking produces a picture.
 const browserArgs = [

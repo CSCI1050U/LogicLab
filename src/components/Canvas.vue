@@ -48,6 +48,10 @@
         </button>
       </div>
       
+      <!-- The simulation controls live here rather than floating over the
+           canvas, where they covered the top of every circuit. -->
+      <Control class="tab-bar-controls" @showCreateModal="$emit('showCreateModal')" />
+
       <div class="tabs-right">
         <input 
           type="file" 
@@ -55,22 +59,30 @@
           style="display: none" 
           @change="handleFileSelect"
         />
-        <!-- Static feedback form to the google form -->
-        <a href="https://forms.gle/UaHQGf81ckFcqAtH6" target="_blank" rel="noopener noreferrer" class="icon-button feedback-button" title="Feedback Form">
-          Feedback Form
-        </a>
-        <button @click="triggerFileInput" class="icon-button" title="Import File">
+        <!-- Opening a file sends it to the app, so it carries the arrow
+             that means sending; saving brings a file back, so it carries
+             the arrow that means receiving. The two were the wrong way
+             round, which read as the opposite of what each one does. -->
+        <button @click="triggerFileInput" class="icon-button" title="Open a circuit from a file">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+        </button>
+        <button @click="saveData" class="icon-button" title="Save the circuit as a file">
           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
             <polyline points="7 10 12 15 17 10"></polyline>
             <line x1="12" y1="15" x2="12" y2="3"></line>
           </svg>
         </button>
-        <button @click="saveData" class="icon-button" title="Export Data">
+        <!-- A picture of the circuit, for a slide or a handout. -->
+        <button @click="saveSvg" class="icon-button" title="Save the circuit as a picture">
           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="17 8 12 3 7 8"></polyline>
-            <line x1="12" y1="3" x2="12" y2="15"></line>
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+            <circle cx="8.5" cy="8.5" r="1.5"></circle>
+            <polyline points="21 15 16 10 5 21"></polyline>
           </svg>
         </button>
         <button @click="$emit('toggleDarkMode')" class="icon-button dark-mode-toggle" :title="darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'">
@@ -88,6 +100,14 @@
             <line x1="21" y1="12" x2="23" y2="12"></line>
             <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
             <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+        </button>
+        <!-- Who wrote this and where it came from. -->
+        <button @click="$emit('showAbout')" class="icon-button" title="About LogicLab">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="16" x2="12" y2="11"></line>
+            <line x1="12" y1="8" x2="12.01" y2="8"></line>
           </svg>
         </button>
       </div>
@@ -221,6 +241,11 @@
           <path d="M14 10.5 V17.5" />
         </svg>
       </div>
+
+      <!-- The component palette floats over the circuit, so it belongs to
+           the canvas. Positioned against it, docking to the top is clear
+           of the bar without anyone having to know how tall the bar is. -->
+      <Modules @notify="$emit('notify', $event)" />
     </div>
     <!-- When user try to delete a tab -->
     <div
@@ -247,7 +272,11 @@ import {
   SYSTEM, 
   TRUTHTABLE, 
   addModuleInstance, 
-  updateModulePosition, 
+  updateModulePosition,
+  beginUndoGroup,
+  endUndoGroup,
+  undo,
+  redo,
   deleteModuleAndConnections,
   getAllTabs,
   createTab,
@@ -265,10 +294,12 @@ import {
   setZoomSmooth,
   snapToGrid,
   getModuleSize,
+  getNodeSize,
   worldToScreen,
   screenToWorld
 } from "../sim.js";
 import { getAllRenderedWires, findNearestT } from "../wireRenderer.js";
+import { exportSvgFile } from "../svgExport.js";
 import {
   createWireInteractionState,
   startWireDrag as wiStartWireDrag,
@@ -292,20 +323,22 @@ import {
 // drawing a new one from it rather than just clicking the wire.
 const BRANCH_DRAG_THRESHOLD = 3;
 
+import Control from "./Control.vue";
+import Modules from "./Modules.vue";
 import CircuitNode from "./CircuitNode.vue";
 import CircuitWire from "./CircuitWire.vue";
 import WireHandle from "./WireHandle.vue";
 
 export default {
   name: "CanvasArea",
-  components: { CircuitNode, CircuitWire, WireHandle },
+  components: { Control, Modules, CircuitNode, CircuitWire, WireHandle },
   props: {
     darkMode: {
       type: Boolean,
       default: false
     }
   },
-  emits: ['moduleSelected', 'toggleDarkMode', 'notify'],
+  emits: ['moduleSelected', 'toggleDarkMode', 'notify', 'showCreateModal', 'showAbout'],
   data() {
     return {
       SYSTEM,
@@ -528,11 +561,41 @@ export default {
       }
     },
 
+    saveSvg() {
+      exportSvgFile();
+    },
+
     triggerFileInput() {
       this.$refs.fileInput.click();
     },
 
+    /** Is the user typing, rather than working on the canvas? */
+    isTypingTarget(target) {
+      if (!target) return false;
+      if (target.isContentEditable) return true;
+      return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+    },
+
     handleKeydown(e) {
+      // Undo and redo, the way every other tool spells them. Not while
+      // something is being typed into, where the same keys mean undoing
+      // the typing.
+      if ((e.ctrlKey || e.metaKey) && !this.isTypingTarget(e.target)) {
+        const key = e.key.toLowerCase();
+
+        if (key === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          undo();
+          return;
+        }
+
+        if (key === 'y' || (key === 'z' && e.shiftKey)) {
+          e.preventDefault();
+          redo();
+          return;
+        }
+      }
+
       if (e.ctrlKey && e.key === 's') {
         const currentTab = this.tabs.find(tab => tab.isActive);
         if (currentTab && currentTab.isEditTab) {
@@ -582,6 +645,11 @@ export default {
       this.offset.x = worldX - module.Position.x;
       this.offset.y = worldY - module.Position.y;
       
+      // A drag reports a new position on every pointer move. All of them
+      // together are one change to the person making it, so they are one
+      // step to take back.
+      beginUndoGroup();
+
       window.addEventListener("pointermove", this.moveModule);
       window.addEventListener("pointerup", this.stopMove);
     },
@@ -619,6 +687,8 @@ export default {
         this.$refs.trashZone.style.backgroundColor = "#f8f8f8";
       }
       
+      endUndoGroup();
+
       window.removeEventListener("pointermove", this.moveModule);
       window.removeEventListener("pointerup", this.stopMove);
     },
@@ -630,7 +700,7 @@ export default {
       const canvasRect = this.$refs.canvas.getBoundingClientRect();
 
       const module = this.SYSTEM[this.activeKey];
-      const moduleSize = getModuleSize(this.TRUTHTABLE[module.Truth]);
+      const moduleSize = getNodeSize(module);
       const moduleWidth = moduleSize.width;
       const moduleHeight = moduleSize.height;
       
@@ -858,7 +928,8 @@ export default {
       if (e.button !== 0) return;
       
       const target = e.target;
-      if (target.closest('.module') || 
+      if (target.closest('.modules-container') ||
+          target.closest('.module') || 
           target.closest('.port') || 
           target.closest('.wire-group') ||
           target.closest('.midpoint-control') ||
@@ -905,6 +976,12 @@ export default {
     },
 
     handleWheel(e) {
+      // The palette floats over the canvas and is a child of it, so a
+      // wheel turned inside it arrives here as well. Scrolling a palette
+      // is not zooming a circuit: left alone, it both pages the strip of
+      // components and zooms the canvas underneath it.
+      if (e.target?.closest?.('.modules-container')) return;
+
       e.preventDefault();
       
       // Get mouse position relative to canvas
@@ -941,18 +1018,35 @@ export default {
   justify-content: space-between;
   background: var(--tab-bar-bg);
   border-bottom: 1px solid var(--tab-bar-border);
-  padding: 0 8px;
+  padding: 3px 8px;
   gap: 2px;
-  min-height: 36px;
+  /* Wraps onto another row when there is not the width for one, rather
+     than squeezing the controls until they cannot be read. Nothing is
+     positioned against it, so it is free to be whatever height it needs. */
+  flex-wrap: wrap;
+  row-gap: 4px;
+  min-height: 42px;
+  box-sizing: border-box;
 }
 
 .tabs-left {
   display: flex;
   align-items: center;
   gap: 2px;
-  flex: 1;
+  /* Shares the bar with the controls rather than taking all of it, and
+     gives way first when there is not enough room: a tab strip can scroll,
+     a row of buttons cannot. */
+  /* Below the width it asks for here the bar wraps instead, and the tabs
+     keep a row to themselves. */
+  flex: 1 1 240px;
+  min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
+}
+
+.tab-bar-controls {
+  flex: 0 0 auto;
+  margin: 0 12px;
 }
 
 .tabs-right {
@@ -1127,20 +1221,6 @@ export default {
 
 .icon-button:active {
   transform: translateY(0);
-}
-
-.feedback-button {
-  background: #dc3545;
-  color: #ffffff;
-  width: auto;
-  min-width: 0;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.feedback-button:hover {
-  background: #c82333;
-  color: #ffffff;
 }
 
 .canvas {

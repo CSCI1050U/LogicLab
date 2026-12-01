@@ -10,6 +10,10 @@
 //     O: ['OUT', { 0: 'G' }],
 //   });
 //
+// A gate can be given more than two inputs with a third entry:
+//
+//     G: ['AND', { 0: 'A', 1: 'B', 2: 'C' }, { inputs: 3 }],
+//
 //   c.set({ A: 1, B: 1 });
 //   c.settle();
 //   c.state('O');   // => 1
@@ -43,8 +47,11 @@ export function buildSystem(spec) {
   const order = Object.keys(spec);
 
   for (const key of order) {
-    const [truth] = spec[key];
+    const [truth, , options] = spec[key];
     system[key] = emptyNode(truth);
+    if (options && options.inputs !== undefined) {
+      system[key].InputCount = options.inputs;
+    }
   }
 
   for (const key of order) {

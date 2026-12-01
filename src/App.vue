@@ -1,19 +1,19 @@
 <script>
 import Canvas from './components/Canvas.vue';
-import Modules from './components/Modules.vue';
 import Sidebar from './components/Sidebar.vue';
-import Control from './components/Control.vue';
 import Create from './components/Create.vue';
+import About from './components/About.vue';
 import ToastNotification from './components/ToastNotification.vue';
 import { createModule, moduleNameExists, getActiveEditModuleData, updateCustomModule } from './sim.js';
 
 const DEFAULT_MODULE_COLOR = '#455a64';
 
 export default {
-  components: { Canvas, Modules, Sidebar, Control, Create, ToastNotification },
+  components: { Canvas, Sidebar, Create, About, ToastNotification },
   data() {
     return {
       showCreateComponent: false,
+      showAboutDialog: false,
       darkMode: false,
       toastVisible: false,
       toastMessage: '',
@@ -156,9 +156,14 @@ export default {
 <template>
   <div class="layout">
     <div class="canvas-section">
-      <Canvas @moduleSelected="displayModuleDetails" @toggleDarkMode="toggleDarkMode" @notify="showToast" :darkMode="darkMode" />
-      <Control @showCreateModal="showCreateModal" />
-      <Modules @notify="showToast" />
+      <Canvas
+        @moduleSelected="displayModuleDetails"
+        @toggleDarkMode="toggleDarkMode"
+        @notify="showToast"
+        @showCreateModal="showCreateModal"
+        @showAbout="showAboutDialog = true"
+        :darkMode="darkMode"
+      />
       <Sidebar ref="sidebar" @notify="showToast" />
     </div>
     
@@ -171,6 +176,9 @@ export default {
       @cancel="handleCreateCancel"
       @submit="handleModuleSubmit"
     />
+
+    <!-- About / credit -->
+    <About :isVisible="showAboutDialog" @close="showAboutDialog = false" />
 
     <ToastNotification :visible="toastVisible" :message="toastMessage" />
   </div>
@@ -302,7 +310,7 @@ export default {
   --side-btn-color: #4a5568;
   --side-detail-divider: rgba(228, 228, 228, 0.8);
 
-  /* Create modal */
+  /* Modals: create/edit module, and about */
   --modal-overlay: rgba(0, 0, 0, 0.5);
   --modal-bg: rgba(255, 255, 255, 0.98);
   --modal-border: rgba(226, 232, 240, 0.9);

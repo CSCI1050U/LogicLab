@@ -13,6 +13,7 @@ import {
   worldToScreen,
   screenToWorld,
 } from './sim.js';
+import { resolveNodeDefinition, normalizeFacing } from './orientation.js';
 import { planRoute, pathFromPoints, pointAt, totalLength, spreadChannels, OBSTACLE_MARGIN } from './routing.js';
 
 /** Corner rounding, in world units. */
@@ -30,8 +31,53 @@ const BRANCH_CLEARANCE = 20;
 /** How far a branch keeps away from a corner, which has its own gesture. */
 const CORNER_CLEARANCE = 16;
 
+/** A junction on a wire, as opposed to a component with ports. */
+function isJunction(gate, truthTable) {
+  return !!(gate && resolveNodeDefinition(gate, truthTable)?.isWirePort);
+}
+
+/** Is this component turned so that its ports face up or down? */
+function facesUpOrDown(gate) {
+  const facing = normalizeFacing(gate?.Facing);
+  return facing === 'north' || facing === 'south';
+}
+
+/**
+ * What the router needs to know about one end of a wire.
+ *
+ * `junction` says the end is a dot on a wire rather than a port, so the
+ * wire may leave it at any angle. `up` says the end is a port on a
+ * component turned to face north or south, so the wire leaves it going up
+ * or down. A junction is never `up`: it has no facing of its own.
+ */
+export function endOf(gate, truthTable) {
+  const junction = isJunction(gate, truthTable);
+  return { junction, up: !junction && facesUpOrDown(gate) };
+}
+
+/**
+ * What the router needs to know about both ends of a wire.
+ *
+ * Shared, because the router measures a wire's bend from where a wire with
+ * no bend would sit, and whoever records a bend has to measure from the
+ * same place. It is also what the preview reads while a wire is being
+ * drawn, so the shape under the pointer is the shape it will land in.
+ * Judged differently anywhere and the wire jumps when it is let go.
+ */
+export function routeEnds(wire, system, truthTable) {
+  const from = endOf(system[wire.source.moduleKey], truthTable);
+  const to = endOf(system[wire.target.moduleKey], truthTable);
+
+  return {
+    fromJunction: from.junction,
+    toJunction: to.junction,
+    upOut: from.up,
+    upIn: to.up,
+  };
+}
+
 function getPortAnchorOffset(gate, truthTable) {
-  return truthTable[gate.Truth]?.isWirePort ? 5 : 7;
+  return resolveNodeDefinition(gate, truthTable)?.isWirePort ? 5 : 7;
 }
 
 function sourcePortValue(wire, system) {
@@ -61,7 +107,9 @@ function portWorldPos(moduleKey, portIndex, side, system, truthTable) {
   const gate = system[moduleKey];
   if (!gate) return null;
 
-  const ports = truthTable[gate.Truth]?.[side] || [];
+  // Not truthTable[gate.Truth]: a gate's ports depend on how many inputs
+  // this particular gate was given.
+  const ports = resolveNodeDefinition(gate, truthTable)?.[side] || [];
   const port = ports[portIndex];
   if (!port) return null;
 
@@ -100,7 +148,7 @@ export function collectObstacles(system, truthTable) {
   const rects = [];
 
   for (const [key, gate] of Object.entries(system)) {
-    const definition = truthTable[gate.Truth];
+    const definition = resolveNodeDefinition(gate, truthTable);
     if (!definition || definition.isWirePort) continue;
 
     const size = getModuleSize(definition);
@@ -173,6 +221,7 @@ export function computeRenderedWire(wire, system, truthTable, isHovered = false,
     obstacles: inTheWay,
     bend: wire.bend,
     channel,
+    ...routeEnds(wire, system, truthTable),
   });
 
   // The pointer arrives in screen coordinates; everything else here is in
@@ -191,6 +240,7 @@ export function computeRenderedWire(wire, system, truthTable, isHovered = false,
     path: pathFromPoints(route.points, CORNER_RADIUS),
     midX: route.midX,
     midY: route.midY,
+    shape: route.shape,
     placedByHand: route.placedByHand,
     // The bends that can be dragged. Everywhere else on the wire branches.
     corners: route.corners,
@@ -282,11 +332,11 @@ export function findNearestT(wireId, screenX, screenY) {
  * target, and a preview that jumped between channels as the pointer moved
  * would be harder to aim with, not easier.
  */
-export function getPreviewPath(startX, startY, endX, endY, bend = null) {
+export function getPreviewPath(startX, startY, endX, endY, options = {}) {
   const route = planRoute(
     screenToWorld(startX, startY),
     screenToWorld(endX, endY),
-    { bend }
+    options
   );
 
   return pathFromPoints(route.points, CORNER_RADIUS);

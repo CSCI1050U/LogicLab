@@ -1,21 +1,38 @@
 <template>
-  <div class="modules-container" :class="{ collapsed: isCollapsed }">
+  <div class="modules-container" :class="[`dock-${dock}`, { collapsed: isCollapsed }]">
     <!-- Toggle Tab -->
     <div class="toggle-tab" @click="toggleCollapse">
-      <span class="tab-text">{{ isCollapsed ? 'Modules ▲' : 'Modules ▼' }}</span>
+      <span class="tab-text">Modules {{ collapseArrow }}</span>
     </div>
     
     <div class="modules-panel" v-show="!isCollapsed">
       <!-- "All" "Basic Gates" "Custom Modules" "Advanced Components" -->
-      <div class="category-tabs">
-        <button 
-          v-for="category in availableCategories" 
-          :key="category"
-          :class="['category-tab', { active: selectedCategory === category }]"
-          @click="selectedCategory = category"
+      <div class="panel-header">
+        <div class="category-tabs">
+          <button 
+            v-for="category in availableCategories" 
+            :key="category"
+            :class="['category-tab', { active: selectedCategory === category }]"
+            @click="selectedCategory = category"
+          >
+            {{ category }}
+          </button>
+        </div>
+
+        <!-- Which edge the palette sits against. A list rather than four
+             buttons laid out as a plus: the plus took a row's worth of
+             height from the strip of components below it. -->
+        <select
+          class="dock-select"
+          title="Where the palette sits"
+          aria-label="Where the palette sits"
+          :value="dock"
+          @change="setDock($event.target.value)"
         >
-          {{ category }}
-        </button>
+          <option v-for="edge in dockEdges" :key="edge.where" :value="edge.where">
+            {{ edge.arrow }} {{ edge.name }}
+          </option>
+        </select>
       </div>
       
       <div class="modules-content">
@@ -25,7 +42,7 @@
           @click="scrollLeft"
           :disabled="!canScrollLeft"
         >
-          <
+          {{ backArrow }}
         </button>
         
         <div class="modules-grid" @wheel.prevent="onModulesWheel">
@@ -87,7 +104,7 @@
           @click="scrollRight"
           :disabled="!canScrollRight"
         >
-          >
+          {{ forwardArrow }}
         </button>
       </div>
     </div>
@@ -95,7 +112,40 @@
 </template>
 
 <script>
-import { TRUTHTABLE, CATEGORY_ORDER, CANVAS_VIEW, createEditTab, deleteCustomModuleEverywhere } from "../sim.js";
+import {
+  TRUTHTABLE,
+  CATEGORY_ORDER,
+  CANVAS_VIEW,
+  createEditTab,
+  deleteCustomModuleEverywhere,
+  getModuleSize,
+} from "../sim.js";
+
+const DOCKS = ['top', 'right', 'bottom', 'left'];
+const DOCK_KEY = 'moduleDock';
+
+/* Down the left by default. It is beside the work rather than under it,
+   and it costs width, which a window has more of than height -- but the
+   left rather than the right, because the right is where the properties
+   panel opens and two things cannot share it. */
+const DEFAULT_DOCK = 'left';
+
+function readDock() {
+  try {
+    const saved = localStorage.getItem(DOCK_KEY);
+    return DOCKS.includes(saved) ? saved : DEFAULT_DOCK;
+  } catch {
+    return DEFAULT_DOCK;
+  }
+}
+
+function writeDock(where) {
+  try {
+    localStorage.setItem(DOCK_KEY, where);
+  } catch {
+    // A browser that will not keep it still works; it just forgets.
+  }
+}
 
 export default {
   name: "Modules",
@@ -107,10 +157,43 @@ export default {
       scrollOffset: 0,
       maxVisibleModules: 7,
       dragImageElement: null,
-      activeModuleMenu: null
+      activeModuleMenu: null,
+      // Which edge the palette sits against. Remembered, because it is a
+      // choice about how someone likes to work rather than part of any
+      // one circuit.
+      dock: readDock()
     };
   },
   computed: {
+    /** Docked left or right, the palette is a column rather than a row. */
+    isUpright() {
+      return this.dock === 'left' || this.dock === 'right';
+    },
+
+    dockEdges() {
+      return [
+        { where: 'left', arrow: '←', name: 'Left' },
+        { where: 'right', arrow: '→', name: 'Right' },
+        { where: 'top', arrow: '↑', name: 'Top' },
+        { where: 'bottom', arrow: '↓', name: 'Bottom' },
+      ];
+    },
+
+    /** The arrows point along the strip, and at the edge it folds into. */
+    backArrow() {
+      return this.isUpright ? '▲' : '‹';
+    },
+
+    forwardArrow() {
+      return this.isUpright ? '▼' : '›';
+    },
+
+    collapseArrow() {
+      const open = { top: '▲', bottom: '▼', left: '◀', right: '▶' }[this.dock];
+      const shut = { top: '▼', bottom: '▲', left: '▶', right: '◀' }[this.dock];
+      return this.isCollapsed ? shut : open;
+    },
+
     /*
      * The registry itself, not a copy of it. It is reactive, so creating or
      * deleting a component redraws the palette without being told to.
@@ -180,6 +263,14 @@ export default {
     }
   },
   watch: {
+    // The palette holds a different number of components standing up than
+    // lying down, so it is measured again as soon as it has moved.
+    dock(where) {
+      writeDock(where);
+      this.scrollOffset = 0;
+      this.$nextTick(() => this.updateVisibleModules());
+    },
+
     // A component appearing or disappearing shifts the palette, so go back
     // to the start of it and close any open menu.
     moduleCount() {
@@ -193,11 +284,16 @@ export default {
     window.addEventListener("resize", this.updateVisibleModules);
     this.$nextTick(() => {
       this.updateVisibleModules();
+      this.watchPanelSize();
     });
   },
   beforeUnmount() {
     document.removeEventListener("click", this.closeModuleMenu);
     window.removeEventListener("resize", this.updateVisibleModules);
+    if (this.sizeWatcher) {
+      this.sizeWatcher.disconnect();
+      this.sizeWatcher = null;
+    }
   },
   methods: {
     toggleCollapse() {
@@ -213,33 +309,40 @@ export default {
       
       const module = this.moduleSvgs[name];
       if (module && module.Graphic) {
-        const baseSize = 64;
+        // The thing under the pointer is the thing that will be dropped:
+        // the component's own box, at the canvas's own scale, rather than
+        // a square the drawing is squashed into. Ghosted, because it is
+        // not on the canvas yet.
+        const size = getModuleSize(module);
         const zoom = CANVAS_VIEW.zoom || 1;
-        const scaledSize = baseSize * zoom;
-        
+        const width = size.width * zoom;
+        const height = size.height * zoom;
+
         const dragImageContainer = document.createElement('div');
         dragImageContainer.innerHTML = module.Graphic;
         dragImageContainer.style.position = 'absolute';
         dragImageContainer.style.top = '-10000px';
         dragImageContainer.style.left = '-10000px';
-        dragImageContainer.style.width = scaledSize + 'px';
-        dragImageContainer.style.height = scaledSize + 'px';
+        dragImageContainer.style.width = width + 'px';
+        dragImageContainer.style.height = height + 'px';
+        dragImageContainer.style.opacity = '0.55';
         dragImageContainer.style.pointerEvents = 'none';
         dragImageContainer.style.display = 'flex';
         dragImageContainer.style.alignItems = 'center';
         dragImageContainer.style.justifyContent = 'center';
-        
+
         const svg = dragImageContainer.querySelector('svg');
         if (svg) {
-          svg.style.width = scaledSize + 'px';
-          svg.style.height = scaledSize + 'px';
+          svg.style.width = width + 'px';
+          svg.style.height = height + 'px';
           svg.style.display = 'block';
         }
-        
+
         document.body.appendChild(dragImageContainer);
         this.dragImageElement = dragImageContainer;
-        
-        event.dataTransfer.setDragImage(dragImageContainer, scaledSize / 2, scaledSize / 2);
+
+        // Held at its middle, which is where the drop puts it.
+        event.dataTransfer.setDragImage(dragImageContainer, width / 2, height / 2);
         
         setTimeout(() => {
           if (this.dragImageElement && document.body.contains(this.dragImageElement)) {
@@ -257,31 +360,42 @@ export default {
         return;
       }
 
+      // Measured along the way the strip runs: across when the palette is
+      // along the top or bottom, down when it is against a side.
+      const upright = this.isUpright;
       const computedStyle = window.getComputedStyle(grid);
-      const paddingLeft = parseFloat(computedStyle.paddingLeft) || 0;
-      const paddingRight = parseFloat(computedStyle.paddingRight) || 0;
-      const gap = parseFloat(computedStyle.columnGap || computedStyle.gap) || 0;
+
+      const padStart = parseFloat(upright ? computedStyle.paddingTop : computedStyle.paddingLeft) || 0;
+      const padEnd = parseFloat(upright ? computedStyle.paddingBottom : computedStyle.paddingRight) || 0;
+      const gap = parseFloat(
+        (upright ? computedStyle.rowGap : computedStyle.columnGap) || computedStyle.gap
+      ) || 0;
 
       const firstItem = grid.querySelector('.module-item');
-      let moduleWidth = firstItem
-        ? firstItem.getBoundingClientRect().width
-        : 0;
+      const measured = firstItem ? firstItem.getBoundingClientRect() : null;
+      let moduleSize = measured ? (upright ? measured.height : measured.width) : 0;
 
-      if (!moduleWidth) {
-        if (window.matchMedia("(max-width: 768px)").matches) {
-          moduleWidth = 59;
+      if (!moduleSize) {
+        if (upright) {
+          moduleSize = 80;
+        } else if (window.matchMedia("(max-width: 768px)").matches) {
+          moduleSize = 59;
         } else if (window.matchMedia("(max-width: 900px)").matches) {
-          moduleWidth = 69;
+          moduleSize = 69;
         } else {
-          moduleWidth = 74;
+          moduleSize = 74;
         }
       }
 
-      const availableWidth = Math.max(0, grid.clientWidth - paddingLeft - paddingRight);
-      const slotWidth = moduleWidth + gap;
-      const visibleCount = slotWidth > 0
-        ? Math.max(1, Math.floor((availableWidth + gap) / slotWidth))
-        : 1;
+      // Down a side the strip is two abreast, so what is measured is how
+      // many rows fit, and each row holds two.
+      const columns = upright ? 2 : 1;
+
+      const along = upright ? grid.clientHeight : grid.clientWidth;
+      const available = Math.max(0, along - padStart - padEnd);
+      const slot = moduleSize + gap;
+      const rows = slot > 0 ? Math.max(1, Math.floor((available + gap) / slot)) : 1;
+      const visibleCount = rows * columns;
 
       this.maxVisibleModules = visibleCount;
 
@@ -289,6 +403,35 @@ export default {
       if (this.scrollOffset > maxOffset) {
         this.scrollOffset = maxOffset;
       }
+    },
+
+    setDock(where) {
+      this.dock = where;
+    },
+
+    /**
+     * Keep the count of components in step with the room there is for
+     * them.
+     *
+     * Measuring once, when the palette is first drawn, measures it before
+     * it has settled into its final size -- so it showed four components
+     * in a space with room for eight, and went on showing four however
+     * large the window was. The strip is sized by the panel rather than
+     * by what is in it, so there is no loop in watching it.
+     */
+    watchPanelSize() {
+      if (typeof ResizeObserver === 'undefined') return;
+
+      const content = this.$el?.querySelector('.modules-content');
+      if (!content) return;
+
+      // Kept off the component's reactive data on purpose. Vue wraps what
+      // is declared there in a proxy, and an observer called through one
+      // quietly never fires.
+
+
+      this.sizeWatcher = new ResizeObserver(() => this.updateVisibleModules());
+      this.sizeWatcher.observe(content);
     },
 
     isCustomModule(module) {
@@ -359,18 +502,225 @@ export default {
 
 <style scoped>
 
+/* The palette sits against one of the four edges. Everything that differs
+   between them is here: where the container goes, which way the tab and
+   the panel stack, and which way the strip of components runs. The parts
+   inside -- the items, their menus, the category tabs -- are the same
+   whichever edge it is on. */
 .modules-container {
   position: absolute;
+  z-index: 900;
+  display: flex;
+  /* Deliberately not animated. Collapsing shifts it by twenty pixels,
+     which is not worth a transition, and moving it to another edge is a
+     jump across the whole window -- which, slid, is slow to watch and
+     slow to wait for. */
+}
+
+/* Along the bottom: the tab stands above the panel. */
+.modules-container.dock-bottom {
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 900;
-  transition: all 0.3s ease;
+  flex-direction: column;
   max-width: 90vw;
 }
 
-.modules-container.collapsed {
+.modules-container.dock-bottom.collapsed {
   bottom: 0;
+}
+
+/* Along the top: the same, folded over, so the tab hangs below. */
+.modules-container.dock-top {
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  flex-direction: column-reverse;
+  max-width: 90vw;
+}
+
+.modules-container.dock-top.collapsed {
+  top: 0;
+}
+
+/* Down a side: the tab stands beside the panel rather than over it. */
+.modules-container.dock-left {
+  left: 20px;
+  top: 20px;
+  /* Stops above the delete corner rather than covering it: that corner is
+     a drop target, and a palette over it cannot be dropped through. */
+  bottom: 104px;
+  flex-direction: row-reverse;
+}
+
+.modules-container.dock-left.collapsed {
+  left: 0;
+}
+
+.modules-container.dock-right {
+  right: 20px;
+  top: 20px;
+  bottom: 20px;
+  flex-direction: row;
+}
+
+.modules-container.dock-right.collapsed {
+  right: 0;
+}
+
+/* The tab is a stub sticking out of the panel, so its corners are rounded
+   on the side that shows and square where it meets the panel. */
+.dock-top .toggle-tab {
+  border-radius: 0 0 12px 12px;
+  border-bottom: 2px solid var(--mod-panel-border);
+  border-top: none;
+}
+
+.dock-left .toggle-tab,
+.dock-right .toggle-tab {
+  display: flex;
+  align-items: center;
+  border-bottom: 2px solid var(--mod-panel-border);
+  padding: 20px 8px;
+  margin: auto 0;
+}
+
+/* Reading down the side it is on. */
+.dock-left .tab-text,
+.dock-right .tab-text {
+  writing-mode: vertical-rl;
+}
+
+.dock-left .toggle-tab {
+  border-radius: 0 12px 12px 0;
+  border-left: none;
+}
+
+.dock-right .toggle-tab {
+  border-radius: 12px 0 0 12px;
+  border-right: none;
+}
+
+.dock-top .modules-panel {
+  border-top: 2px solid var(--mod-panel-border);
+  border-bottom: none;
+}
+
+/* Standing up, the panel is a column: narrow enough to leave the canvas
+   usable, tall enough to be worth scrolling. */
+.dock-left .modules-panel,
+.dock-right .modules-panel {
+  /* A definite height, not a limit: the strip is measured to decide how
+     many components fit in it, and a box that is still deciding its own
+     size reports one that is not what it ends up with. Here it comes from
+     the container, which is stretched between the top and the bottom. */
+  width: 196px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-top: 2px solid var(--mod-panel-border);
+}
+
+/* The names have a column to fit in rather than a row, so they wrap
+   instead of running off the end. */
+.dock-left .category-tab,
+.dock-right .category-tab {
+  min-width: 0;
+  padding: 5px 8px;
+  font-size: 11px;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.25;
+}
+
+.dock-left .panel-header,
+.dock-right .panel-header {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.dock-left .dock-select,
+.dock-right .dock-select {
+  margin: 2px 6px 4px;
+}
+
+.dock-left .category-tabs,
+.dock-right .category-tabs {
+  flex-direction: column;
+  /* Capped, so that adding custom modules lengthens the list of
+     categories without shortening the strip of components below it. */
+  max-height: 140px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.dock-left .modules-content,
+.dock-right .modules-content {
+  height: auto;
+  flex: 1;
+  min-height: 0;
+  padding: 8px 12px;
+}
+
+/* Two columns rather than one: a window is far taller than a component,
+   so a single file wastes half the width the panel already takes up. */
+.dock-left .modules-grid,
+.dock-right .modules-grid {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  justify-content: center;
+  align-content: start;
+  padding: 34px 0;
+  height: 100%;
+  /* With the default sizing the padding is added to the full height, so
+     the strip ends up taller than the box holding it and, being centred,
+     hangs out of both ends -- far enough for the paging arrow to land on
+     top of the first component. */
+  box-sizing: border-box;
+}
+
+/* The arrows move to the ends of the strip, whichever way it runs. */
+.dock-left .scroll-arrow-left,
+.dock-right .scroll-arrow-left {
+  left: 50%;
+  top: 2px;
+  transform: translateX(-50%);
+}
+
+.dock-left .scroll-arrow-right,
+.dock-right .scroll-arrow-right {
+  left: 50%;
+  right: auto;
+  top: auto;
+  bottom: 2px;
+  transform: translateX(-50%);
+}
+
+.dock-left .scroll-arrow:hover:not(.disabled),
+.dock-right .scroll-arrow:hover:not(.disabled) {
+  transform: translateX(-50%) scale(1.1);
+}
+
+/* The header: the categories take the room, the dock buttons keep theirs. */
+.panel-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* A list rather than four buttons laid out as a plus. The plus read well
+   but took a row's worth of height away from the strip of components. */
+.dock-select {
+  flex-shrink: 0;
+  margin: 2px 6px;
+  padding: 2px 4px;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--mod-tab-text-color);
+  background: var(--mod-item-bg);
+  border: 1px solid var(--mod-item-border);
+  border-radius: 6px;
+  cursor: pointer;
 }
 
 .toggle-tab {
@@ -407,6 +757,7 @@ export default {
 
 .modules-panel {
   background: var(--mod-panel-bg);
+  box-sizing: border-box;
   backdrop-filter: blur(2px);
   border: 2px solid var(--mod-panel-border);
   border-top: none;
@@ -509,7 +860,12 @@ export default {
   border: 2px solid var(--mod-item-border);
   border-radius: 10px;
   width: 74px;
-  height: 80px;
+  /* Kept as short as the drawing and its name allow, because every one of
+     these is a row the strip can show when the palette stands on a side.
+     A gate is drawn wider than it is tall, so within this tile it is the
+     width that limits how big it comes out: height can come off without
+     the symbols getting any smaller. */
+  height: 64px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -531,8 +887,8 @@ export default {
 }
 
 .module-options-trigger {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border: 1px solid var(--mod-item-border);
   border-radius: 6px;
   background: var(--mod-tab-row-bg);
@@ -584,10 +940,10 @@ export default {
 
 .module-graphic {
   position: absolute;
-  top: 4px;
+  top: 3px;
   left: 5px;
   right: 5px;
-  bottom: 14px;
+  bottom: 17px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -618,13 +974,15 @@ export default {
   position: absolute;
   left: 5px;
   right: 5px;
-  bottom: 4px;
-  height: 10px;
+  bottom: 3px;
+  /* Taller than the letters, because the box is clipped and a name with a
+     g or a p in it loses its tail to the edge otherwise. */
+  height: 14px;
   font-size: 10px;
   font-weight: 500;
   color: var(--mod-name-color);
   text-align: center;
-  line-height: 1.1;
+  line-height: 14px;
   margin-top: 0;
   word-wrap: break-word;
   overflow: hidden;
@@ -704,7 +1062,7 @@ export default {
   
   .module-item {
     width: 69px;
-    height: 75px;
+    height: 60px;
   }
   
   .modules-grid {
@@ -714,11 +1072,23 @@ export default {
 }
 
 @media (max-width: 768px) {
-  .modules-container {
-    bottom: 12px;
+  /* Only the docks that run across the window stretch to fit it. Setting
+     both edges on every dock pinned a side dock to the far side as well,
+     which left it drawn against the wrong edge entirely. */
+  .modules-container.dock-bottom,
+  .modules-container.dock-top {
     left: 16px;
     right: 16px;
     transform: none;
+    max-width: none;
+  }
+
+  .modules-container.dock-bottom {
+    bottom: 12px;
+  }
+
+  .modules-container.dock-top {
+    top: 12px;
   }
   
   .modules-panel {
@@ -733,7 +1103,7 @@ export default {
   
   .module-item {
     width: 59px;
-    height: 65px;
+    height: 54px;
   }
 
   .module-graphic {

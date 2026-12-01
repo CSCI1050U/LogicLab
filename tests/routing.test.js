@@ -27,6 +27,18 @@ function assertOrthogonal(points) {
   }
 }
 
+/** The run with repeats and points in the middle of a straight run dropped. */
+function outline(points) {
+  const kept = points.filter((p, i) => i === 0 || p.x !== points[i - 1].x || p.y !== points[i - 1].y);
+
+  return kept.filter((p, i) => {
+    if (i === 0 || i === kept.length - 1) return true;
+    const before = kept[i - 1];
+    const after = kept[i + 1];
+    return !((before.y === p.y && p.y === after.y) || (before.x === p.x && p.x === after.x));
+  });
+}
+
 describe('hit testing', () => {
   test('a segment through a rectangle is a hit', () => {
     assert.equal(segmentHitsRect(0, 50, 200, 50, rect(80, 20, 60, 60)), true);
@@ -350,5 +362,91 @@ describe('points along a wire', () => {
   test('a zero-length wire does not divide by zero', () => {
     const result = pointAt([{ x: 5, y: 5 }, { x: 5, y: 5 }], 0.5);
     assert.deepEqual(result, { x: 5, y: 5 });
+  });
+});
+
+describe('a port that faces up or down is left going up or down', () => {
+  const start = { x: 100, y: 100 };
+  const end = { x: 300, y: 300 };
+
+  test('a wire out of one runs straight down, turns once, and runs across', () => {
+    const route = planRoute(start, end, { upOut: true });
+
+    assertOrthogonal(route.points);
+    assert.deepEqual(outline(route.points), [
+      { x: 100, y: 100 },   // straight down out of the port,
+      { x: 100, y: 300 },   // one corner,
+      { x: 300, y: 300 },   // and one run across.
+    ]);
+  });
+
+  test('a wire into one comes down into it from above', () => {
+    const route = planRoute(start, end, { upIn: true });
+
+    assertOrthogonal(route.points);
+    assert.deepEqual(outline(route.points), [
+      { x: 100, y: 100 },
+      { x: 300, y: 100 },
+      { x: 300, y: 300 },
+    ]);
+  });
+
+  test('turned at both ends, it steps across between the two columns', () => {
+    const route = planRoute(start, end, { upOut: true, upIn: true });
+
+    assertOrthogonal(route.points);
+    assert.deepEqual(outline(route.points), [
+      { x: 100, y: 100 },
+      { x: 100, y: 200 },
+      { x: 300, y: 200 },
+      { x: 300, y: 300 },
+    ]);
+  });
+
+  test('the vertical is in the port\'s own column, not a lead away from it', () => {
+    const route = planRoute(start, end, { upOut: true });
+    assert.equal(route.shape.x1, start.x);
+    assert.notEqual(route.shape.x1, start.x + PORT_LEAD);
+  });
+
+  test('level ends are not joined by one run across, which would leave sideways', () => {
+    const route = planRoute({ x: 100, y: 100 }, { x: 300, y: 102 }, { upOut: true });
+    assert.ok(route.points.length > 2, 'it should still turn out of the port');
+    assert.equal(route.straight, undefined);
+  });
+
+  test('a plain port is unaffected', () => {
+    const route = planRoute(start, end);
+    assert.equal(route.shape.x1, (start.x + end.x) / 2);
+  });
+});
+
+describe('the bends a route offers', () => {
+  test('a turn with no length on either side is not one', () => {
+    // The wire out of a turned port starts in that port's own column, so
+    // the turn at the end of its first run sits on top of the port.
+    const turned = planRoute({ x: 100, y: 100 }, { x: 300, y: 300 }, { upOut: true });
+    assert.equal(turned.corners.length, 1);
+    assert.deepEqual(
+      { x: turned.corners[0].x, y: turned.corners[0].y },
+      { x: 100, y: 300 }
+    );
+  });
+
+  test('a plain Z still offers both ends of its vertical', () => {
+    const plain = planRoute({ x: 0, y: 0 }, { x: 200, y: 80 });
+    assert.equal(plain.corners.length, 2);
+  });
+
+  test('every bend offered sits on the wire', () => {
+    for (const options of [{}, { upOut: true }, { upIn: true }, { upOut: true, upIn: true }]) {
+      const route = planRoute({ x: 100, y: 100 }, { x: 300, y: 300 }, options);
+      for (const corner of route.corners) {
+        assert.ok(
+          route.points.some((p) => p.x === corner.x && p.y === corner.y),
+          `a bend at (${corner.x},${corner.y}) is not on the wire`
+        );
+      }
+    }
   });
 });

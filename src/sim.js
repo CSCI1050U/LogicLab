@@ -31,7 +31,24 @@ import {
   statesEqual,
   risingEdge,
 } from './signal.js';
-import { SEQUENTIAL_PRIMITIVES } from './primitives.js';
+import { SEQUENTIAL_PRIMITIVES, buildBoxVisuals } from './primitives.js';
+import {
+  FACINGS,
+  DEFAULT_FACING,
+  normalizeFacing,
+  resolveNodeDefinition,
+  defaultLabelSide,
+  freeLabelSides,
+} from './orientation.js';
+import {
+  GATE_PRIMITIVES,
+  resolveDefinition,
+  isScalableGate,
+  clampInputCount,
+  DEFAULT_INPUT_COUNT,
+  MIN_INPUT_COUNT,
+  MAX_INPUT_COUNT,
+} from './gates.js';
 import { reactive } from 'vue';
 
 // The three objects below hold everything that changes: the circuits, the
@@ -52,6 +69,13 @@ import { reactive } from 'vue';
 // Re-exported so callers can reach the signal vocabulary through sim.js.
 export { UNKNOWN, isUnknown, normalizeSignal, invertSignal, lookupLogic, risingEdge };
 
+// Re-exported for the same reason: the properties panel needs to know which
+// components take a changeable number of inputs, and within what range.
+export { isScalableGate, MIN_INPUT_COUNT, MAX_INPUT_COUNT, DEFAULT_INPUT_COUNT };
+
+// And which ways a component can face, and where its label goes by default.
+export { FACINGS, DEFAULT_FACING, defaultLabelSide, freeLabelSides };
+
 // The order categories appear in the component palette. A component whose
 // category is not listed here still shows up, after these; listing one only
 // fixes where it sits. Kept beside the registry so adding a component with a
@@ -70,6 +94,12 @@ export const PORT_CENTER_OFFSET = 7;
 // Wire ports render as a smaller .wire-port-dot.
 export const WIRE_PORT_CENTER_OFFSET = 5;
 
+// How big a connection dot is drawn. Only how it looks: where a port sits
+// is set by the offsets above, so changing this moves nothing. Shared, so
+// the canvas and an exported picture draw them the same size.
+export const PORT_DOT_RADIUS = 4;
+export const PORT_DOT_STROKE = 1.5;
+
 // Built-in module art carries no literal colours: it paints with the
 // --gate-* custom properties defined in App.vue, so themes (and the
 // light/dark toggle) restyle every gate without touching these strings.
@@ -77,6 +107,32 @@ export const WIRE_PORT_CENTER_OFFSET = 5;
 // held in ModuleColor and baked in by buildCustomModuleVisuals().
 export function getModuleSize(moduleDef) {
   return moduleDef?.Size || MODULE_DEFAULT_SIZE;
+}
+
+/**
+ * The definition to draw and simulate one placed component with.
+ *
+ * A gate's artwork, ports and size depend on how many inputs that
+ * particular gate has been given, so they cannot be read straight off the
+ * registry. Everything that needs a component's geometry asks here.
+ */
+export function getNodeDefinition(node) {
+  return resolveNodeDefinition(node, TRUTHTABLE);
+}
+
+/** Which way one placed component faces. */
+export function getNodeFacing(node) {
+  return normalizeFacing(node?.Facing);
+}
+
+/** The box one placed component occupies. */
+export function getNodeSize(node) {
+  return getModuleSize(getNodeDefinition(node));
+}
+
+/** How many inputs one placed component has. */
+export function getNodeInputCount(node) {
+  return (getNodeDefinition(node)?.INPUT_PORTS || []).length;
 }
 
 // Hashmap of all logic gates with their truth tables and SVG graphics
@@ -115,137 +171,6 @@ export const TRUTHTABLE = reactive({
     "OUTPUT_PORTS": [],
     "Categories": ["Basic Gates"]
   },
-  "OR": {
-    "Logic": {
-      "0,0": 0,
-      "0,1": 1,
-      "1,0": 1,
-      "1,1": 1
-    },
-    "Graphic": `
-      <svg viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
-        <path class="gate-body" d="M15,10 C42,11 64,19 72,30 C64,41 42,49 15,50 Q31,30 15,10 Z"/>
-      </svg>
-    `,
-    "INPUT_PORTS": [
-      { x: 14, y: 13 },
-      { x: 14, y: 33 }
-    ],
-    "OUTPUT_PORTS": [
-      { x: 65, y: 23 }
-    ],
-    "Categories": ["Basic Gates"]
-  },
-  "AND": {
-    "Logic": {
-      "0,0": 0,
-      "0,1": 0,
-      "1,0": 0,
-      "1,1": 1
-    },
-    "Graphic": `
-      <svg viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
-        <path class="gate-body" d="M20,10 H50 A20,20 0 0 1 50,50 H20 Z"/>
-      </svg>
-    `,
-    "INPUT_PORTS": [
-      { x: 13, y: 13 },
-      { x: 13, y: 33 }
-    ],
-    "OUTPUT_PORTS": [
-      { x: 63, y: 23 }
-    ],
-    "Categories": ["Basic Gates"]
-  },
-  "NAND": {
-    "Logic": {
-      "0,0": 1,
-      "0,1": 1,
-      "1,0": 1,
-      "1,1": 0
-    },
-    "Graphic": `
-      <svg viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
-        <path class="gate-body" d="M20,10 H50 A20,20 0 0 1 50,50 H20 Z"/>
-        <circle class="gate-body" cx="75" cy="30" r="5"/>
-      </svg>
-    `,
-    "INPUT_PORTS": [
-      { x: 13, y: 13 },
-      { x: 13, y: 33 }
-    ],
-    "OUTPUT_PORTS": [
-      { x: 78, y: 23 }
-    ],
-    "Categories": ["Basic Gates"]
-  },
-  "NOR": {
-    "Logic": {
-      "0,0": 1,
-      "0,1": 0,
-      "1,0": 0,
-      "1,1": 0
-    },
-    "Graphic": `
-      <svg viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
-        <path class="gate-body" d="M15,10 C42,11 64,19 72,30 C64,41 42,49 15,50 Q31,30 15,10 Z"/>
-        <circle class="gate-body" cx="77" cy="30" r="5"/>
-      </svg>
-    `,
-    "INPUT_PORTS": [
-      { x: 14, y: 13 },
-      { x: 14, y: 33 }
-    ],
-    "OUTPUT_PORTS": [
-      { x: 80, y: 23 }
-    ],
-    "Categories": ["Basic Gates"]
-  },
-  "XOR": {
-    "Logic": {
-      "0,0": 0,
-      "0,1": 1,
-      "1,0": 1,
-      "1,1": 0
-    },
-    "Graphic": `
-      <svg viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
-        <path class="gate-body" d="M15,10 C42,11 64,19 72,30 C64,41 42,49 15,50 Q31,30 15,10 Z"/>
-        <path class="gate-body" d="M5,10 Q21,30 5,50 L10,50 Q26,30 10,10 Z"/>
-      </svg>
-    `,
-    "INPUT_PORTS": [
-      { x: 4, y: 13 },
-      { x: 4, y: 33 }
-    ],
-    "OUTPUT_PORTS": [
-      { x: 65, y: 23 }
-    ],
-    "Categories": ["Basic Gates"]
-  },
-  "XNOR": {
-    "Logic": {
-      "0,0": 1,
-      "0,1": 0,
-      "1,0": 0,
-      "1,1": 1
-    },
-    "Graphic": `
-      <svg viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
-        <path class="gate-body" d="M15,10 C42,11 64,19 72,30 C64,41 42,49 15,50 Q31,30 15,10 Z"/>
-        <path class="gate-body" d="M5,10 Q21,30 5,50 L10,50 Q26,30 10,10 Z"/>
-        <circle class="gate-body" cx="77" cy="30" r="5"/>
-      </svg>
-    `,
-    "INPUT_PORTS": [
-      { x: 4, y: 13 },
-      { x: 4, y: 33 }
-    ],
-    "OUTPUT_PORTS": [
-      { x: 80, y: 23 }
-    ],
-    "Categories": ["Basic Gates"]
-  },
   "NOT": {
     "Logic": {
       "0": 1,
@@ -265,6 +190,11 @@ export const TRUTHTABLE = reactive({
     ],
     "Categories": ["Basic Gates"]
   },
+  // The plain gates. Their artwork, ports and size are generated, because
+  // the number of inputs is a property of each placed gate rather than of
+  // the type -- see gates.js. What sits here is each gate at its default
+  // two inputs; a gate given more is resolved per node.
+  ...GATE_PRIMITIVES,
   "CLOCK": {
     // Set at the bottom of this file, once the behaviours are defined.
     "Behaviour": null,
@@ -281,6 +211,28 @@ export const TRUTHTABLE = reactive({
     "INPUT_PORTS": [],
     "OUTPUT_PORTS": [
       { x: 63, y: 23 }
+    ],
+    "Categories": ["Advanced Components"]
+  },
+  "TRISTATE": {
+    // A buffer that can be switched out of the circuit. Enabled it passes
+    // its input through; disabled it drives nothing, which this simulator
+    // says as "nothing known" -- the same as a wire with no source. That
+    // is what the third state is: not a value, but the absence of one.
+    "Behaviour": null,
+    "Logic": null,
+    "Graphic": `
+      <svg viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
+        <path class="gate-body" d="M25,10 L68,30 L25,50 Z"/>
+        <path class="gate-line" d="M46,8 V20"/>
+      </svg>
+    `,
+    "INPUT_PORTS": [
+      { x: 18, y: 23 },
+      { x: 39, y: 1 }
+    ],
+    "OUTPUT_PORTS": [
+      { x: 61, y: 23 }
     ],
     "Categories": ["Advanced Components"]
   },
@@ -401,22 +353,27 @@ export function clampPan() {
   }
 }
 
-export function saveToLocalStorage() {
-  try {
-    const customModules = {};
-    for (const [key, value] of Object.entries(TRUTHTABLE)) {
-      if (value.Subsystem) {
-        customModules[key] = value;
-      }
+/**
+ * Everything worth keeping, as one string.
+ *
+ * The same shape goes to localStorage and onto the undo stack, so a step
+ * that can be saved and reloaded is exactly a step that can be undone, and
+ * the work of writing it out is done once per change rather than twice.
+ */
+function serializeState() {
+  const customModules = {};
+  for (const [key, value] of Object.entries(TRUTHTABLE)) {
+    if (value.Subsystem) {
+      customModules[key] = value;
     }
-    
-    const dataToSave = {
-      version: "1.0",
-      customModules: customModules,
-      tabs: TABS
-    };
-    
-    localStorage.setItem('circuit-data', JSON.stringify(dataToSave));
+  }
+
+  return JSON.stringify({ version: "1.0", customModules, tabs: TABS });
+}
+
+export function saveToLocalStorage(serialized = null) {
+  try {
+    localStorage.setItem('circuit-data', serialized ?? serializeState());
     console.log('Data saved to localStorage');
   } catch (error) {
     console.error('Error saving to localStorage:', error);
@@ -432,6 +389,7 @@ export function loadFromLocalStorage() {
     if (!savedData) {
       console.log('No saved data in localStorage');
       isAppInitialized = true;
+      clearHistory();
       return false;
     }
     
@@ -487,24 +445,203 @@ export function loadFromLocalStorage() {
       console.log('Imported tabs from localStorage');
     }
     
+    refreshAllCustomModuleVisuals();
     syncWiresToModules();
-    
-    saveToLocalStorage();
-    
+
     isAppInitialized = true;
-    
+    saveToLocalStorage();
+    clearHistory();
+
     return true;
   } catch (error) {
     console.error('Error loading from localStorage:', error);
     isAppInitialized = true;
+    clearHistory();
     return false;
   }
 }
 
-function notifyStateChanged() {
-  if (isAppInitialized) {
-    saveToLocalStorage();
+// --- Undo -----------------------------------------------------------------
+//
+// A snapshot of the whole circuit per step, rather than an opposite for
+// every kind of edit. The state is already written out in full on every
+// change, for localStorage, so a snapshot costs nothing that was not being
+// paid anyway -- and there is no edit it can fail to reverse, which is the
+// way undo usually goes wrong.
+//
+// What counts as one step is the question a snapshot alone cannot answer.
+// Dragging a component reports a new position on every pointer move, and a
+// hundred of those are one step to the person who made them, so a gesture
+// says where it begins and ends. Several changes made together in one go,
+// like the two halves and the junction that branching a wire leaves
+// behind, are one step too: they happen in a single turn, and only the
+// first of them records anything.
+//
+// Moving the canvas is not a step at all. Undo puts back what the circuit
+// was, and it would be a poor tool for that if half the presses only
+// scrolled the view.
+
+const UNDO_LIMIT = 60;
+
+const undoStack = [];
+const redoStack = [];
+
+/** The state as it stood after the last change: the next thing to undo to. */
+let lastSnapshot = null;
+
+let groupOpen = false;
+let groupRecorded = false;
+
+/** How much there is to undo and redo, for the buttons that offer it. */
+export const HISTORY = reactive({ undo: 0, redo: 0 });
+
+function countHistory() {
+  HISTORY.undo = undoStack.length;
+  HISTORY.redo = redoStack.length;
+}
+
+/**
+ * Begin a gesture: everything until endUndoGroup is one step.
+ *
+ * Opening a group closes any that was left open, so a gesture that ends
+ * without saying so costs at most one merged step rather than swallowing
+ * every edit that follows.
+ */
+export function beginUndoGroup() {
+  groupOpen = true;
+  groupRecorded = false;
+}
+
+export function endUndoGroup() {
+  groupOpen = false;
+  groupRecorded = false;
+}
+
+function recordUndoPoint() {
+  if (lastSnapshot === null) return;
+
+  if (groupOpen) {
+    if (groupRecorded) return;
+    groupRecorded = true;
   }
+
+  undoStack.push(lastSnapshot);
+  if (undoStack.length > UNDO_LIMIT) undoStack.shift();
+
+  // Anything new makes the way forward a road not taken.
+  redoStack.length = 0;
+  countHistory();
+}
+
+/**
+ * Put a remembered state back.
+ *
+ * The canvas is left where it is. Undo is for the circuit, and a view that
+ * jumped about as steps were taken back would make it hard to watch what
+ * was changing.
+ */
+function applyState(serialized) {
+  const data = JSON.parse(serialized);
+
+  for (const key of Object.keys(TRUTHTABLE)) {
+    if (TRUTHTABLE[key].Subsystem && !data.customModules[key]) delete TRUTHTABLE[key];
+  }
+  for (const [key, value] of Object.entries(data.customModules || {})) {
+    TRUTHTABLE[key] = value;
+  }
+
+  TABS.tabs = data.tabs.tabs;
+  TABS.activeTabId = data.tabs.activeTabId;
+  TABS.nextTabId = data.tabs.nextTabId;
+
+  if (Object.keys(TABS.tabs).length === 0) {
+    createTab();
+  } else if (!TABS.activeTabId || !TABS.tabs[TABS.activeTabId]) {
+    TABS.activeTabId = Object.keys(TABS.tabs)[0];
+  }
+
+  const active = TABS.tabs[TABS.activeTabId];
+  if (active) {
+    active.viewState = {
+      zoom: CANVAS_VIEW.zoom,
+      panX: CANVAS_VIEW.panX,
+      panY: CANVAS_VIEW.panY,
+      currentZoomIndex: CANVAS_VIEW.currentZoomIndex,
+    };
+  }
+
+  syncWiresToModules();
+}
+
+function step(from, to) {
+  if (from.length === 0) return false;
+
+  endUndoGroup();
+
+  const now = lastSnapshot ?? serializeState();
+  const target = from.pop();
+
+  to.push(now);
+  applyState(target);
+  lastSnapshot = target;
+
+  countHistory();
+  saveToLocalStorage(target);
+  return true;
+}
+
+/** Take back the last change. */
+export function undo() {
+  return step(undoStack, redoStack);
+}
+
+/** Put back a change that was taken back. */
+export function redo() {
+  return step(redoStack, undoStack);
+}
+
+export function canUndo() {
+  return HISTORY.undo > 0;
+}
+
+export function canRedo() {
+  return HISTORY.redo > 0;
+}
+
+/** Forget the history, for a circuit that has just been loaded or cleared. */
+export function clearHistory() {
+  undoStack.length = 0;
+  redoStack.length = 0;
+  lastSnapshot = isAppInitialized ? serializeState() : null;
+  endUndoGroup();
+  countHistory();
+}
+
+/**
+ * A change worth remembering: it goes on the undo stack and is saved.
+ *
+ * Called after the change has been made, so the state held from last time
+ * is the state before it -- which is the one to come back to.
+ */
+function notifyStateChanged() {
+  if (!isAppInitialized) return;
+
+  recordUndoPoint();
+  lastSnapshot = serializeState();
+  saveToLocalStorage(lastSnapshot);
+}
+
+/**
+ * A change to where the canvas is looking.
+ *
+ * Saved, so the view is where it was left next time, but not something to
+ * undo.
+ */
+function notifyViewChanged() {
+  if (!isAppInitialized) return;
+
+  lastSnapshot = serializeState();
+  saveToLocalStorage(lastSnapshot);
 }
 
 export function worldToScreen(worldX, worldY) {
@@ -552,11 +689,12 @@ function getPortScreenPos(moduleKey, portIndex, portType) {
   const module = system[moduleKey];
   if (!module) return null;
 
-  const ports = TRUTHTABLE[module.Truth]?.[portType] || [];
+  const definition = getNodeDefinition(module);
+  const ports = definition?.[portType] || [];
   const port = ports[portIndex];
   if (!port) return null;
 
-  const anchorOffset = TRUTHTABLE[module.Truth]?.isWirePort
+  const anchorOffset = definition?.isWirePort
     ? WIRE_PORT_CENTER_OFFSET
     : PORT_CENTER_OFFSET;
 
@@ -620,6 +758,35 @@ export function getWiresFromPort(moduleKey, portIndex) {
   return Object.values(wires).filter(
     w => w.source.moduleKey === moduleKey && w.source.portIndex === portIndex
   );
+}
+
+/** The value a node is driving out of one of its output ports. */
+function valueAtPort(node, portIndex) {
+  const state = node?.State;
+  return normalizeSignal(Array.isArray(state) ? state[portIndex] : state);
+}
+
+/**
+ * What one port of a placed component is carrying.
+ *
+ * An output carries what its component drives. An input carries what the
+ * wire into it brings, which is the value at the far end of that wire --
+ * the same value the wire itself is drawn with, so a port and the wire it
+ * belongs to always agree. A port with nothing wired to it carries
+ * nothing known.
+ */
+export function portSignal(nodeKey, portIndex, direction) {
+  const system = getActiveSystem();
+  const node = system[nodeKey];
+  if (!node) return UNKNOWN;
+
+  if (direction === 'output') return valueAtPort(node, portIndex);
+
+  const incoming = getWiresToPort(nodeKey, portIndex);
+  if (incoming.length === 0) return UNKNOWN;
+
+  const wire = incoming[0];
+  return valueAtPort(system[wire.source.moduleKey], wire.source.portIndex ?? 0);
 }
 
 export function getWiresToPort(moduleKey, portIndex) {
@@ -928,7 +1095,7 @@ export function switchTab(tabId) {
     CANVAS_VIEW.currentZoomIndex = 2;
   }
   
-  notifyStateChanged();
+  notifyViewChanged();
   return true;
 }
 
@@ -1080,80 +1247,74 @@ function extractModuleColor(moduleDef) {
   return match ? match[1] : DEFAULT_MODULE_COLOR;
 }
 
-function buildCustomModuleVisuals(moduleName, numInputs, numOutputs, moduleColor = '#455a64') {
-  const baseHeight = 30;
-  const portSpacing = 20;
-  const maxPorts = Math.max(numInputs, numOutputs);
-  const moduleHeight = baseHeight + (maxPorts > 1 ? (maxPorts - 1) * portSpacing : 0);
+/**
+ * What each boundary node is called, for the pins on a module's box.
+ *
+ * The name a person gave the switch or the lamp inside the circuit, so a
+ * module's pins say what they are rather than where they happen to sit.
+ * Unlabelled, a pin falls back to the node's own name, which at least
+ * matches what is written inside the module when it is opened.
+ */
+function boundaryLabels(subsystem, nodeKeys) {
+  return (nodeKeys || []).map((key) => {
+    const label = String(subsystem?.[key]?.Label || '').trim();
+    return label || key;
+  });
+}
 
-  const startY = 10;
-  const centerY = startY + (moduleHeight / 2);
-
-  const sideBase = 26;
-  const leftSideHeight = sideBase + (numInputs * portSpacing);
-  const rightSideHeight = sideBase + (numOutputs * portSpacing);
-
-  const leftTopY = centerY - (leftSideHeight / 2);
-  const leftBottomY = centerY + (leftSideHeight / 2);
-  const rightTopY = centerY - (rightSideHeight / 2);
-  const rightBottomY = centerY + (rightSideHeight / 2);
-
-  const minModuleWidth = 50;
-  const estimatedLabelWidth = (moduleName || '').length * 4.2;
-  const moduleWidth = Math.max(minModuleWidth, estimatedLabelWidth + 14);
-  const leftX = 10;
-  const rightX = leftX + moduleWidth;
-
-  const inputPorts = [];
-  const outputPorts = [];
-
-  const getPortCenterY = (index, totalPorts) => {
-    if (totalPorts <= 1) return centerY;
-    const firstPortY = centerY - ((totalPorts - 1) * portSpacing) / 2;
-    return firstPortY + index * portSpacing;
-  };
-
-  for (let i = 0; i < numInputs; i++) {
-    const portY = getPortCenterY(i, numInputs);
-    inputPorts.push({ x: 6, y: portY });
-  }
-
-  for (let i = 0; i < numOutputs; i++) {
-    const portY = getPortCenterY(i, numOutputs);
-    outputPorts.push({ x: rightX - 2, y: portY });
-  }
-
-  const fillColor = lightenColor(moduleColor, 0.7);
-  const shapePath = `M${leftX},${leftTopY} L${rightX},${rightTopY} L${rightX},${rightBottomY} L${leftX},${leftBottomY} Z`;
-
-  const maxHeight = Math.max(leftSideHeight, rightSideHeight);
-  const svgTopY = centerY - (maxHeight / 2) - 8;
-  const svgHeight = maxHeight + 16;
-  const svgPaddingX = 8;
-  const contentMinX = Math.min(leftX, 4);
-  const contentMaxX = Math.max(rightX, rightX - 4);
-  const svgMinX = contentMinX - svgPaddingX;
-  const svgWidth = (contentMaxX - contentMinX) + (svgPaddingX * 2);
-  const textCenterX = leftX + moduleWidth / 2;
-
-  const graphic = `
-  <svg viewBox="${svgMinX} ${svgTopY} ${svgWidth} ${svgHeight}" xmlns="http://www.w3.org/2000/svg">
-    <path class="gate-body" style="fill:${fillColor};stroke:${moduleColor}" d="${shapePath}"/>
-    <text x="${textCenterX}" y="${centerY + 3}" text-anchor="middle" font-size="9" fill="#263238" font-family="Arial, sans-serif" font-weight="500">${moduleName}</text>
-  </svg>
-  `;
+/**
+ * A custom component's artwork: a labelled box, like the flip-flops.
+ *
+ * The same drawing as the ready-made components, which is the point: a
+ * component someone built is a component, and a rectangle with its pins
+ * named is what a schematic uses for one. Its own colour is the only
+ * thing that sets it apart.
+ */
+function buildCustomModuleVisuals(moduleName, inputLabels, outputLabels, moduleColor = '#455a64') {
+  const visuals = buildBoxVisuals({
+    name: moduleName,
+    inputs: inputLabels,
+    outputs: outputLabels,
+    fill: lightenColor(moduleColor, 0.7),
+    stroke: moduleColor,
+  });
 
   return {
-    graphic,
-    inputPorts,
-    outputPorts,
-    // Must match the viewBox above exactly, or the art letterboxes away from
-    // its ports -- see the module geometry contract at the top of this file.
-    size: {
-      width: svgWidth,
-      height: svgHeight
-    }
+    graphic: visuals.graphic,
+    inputPorts: visuals.inputPorts,
+    outputPorts: visuals.outputPorts,
+    size: visuals.size,
   };
+}
+
+/** Redraw a custom component from the circuit inside it. */
+function refreshCustomModuleVisuals(definition, name) {
+  if (!definition?.Subsystem) return;
+
+  const visuals = buildCustomModuleVisuals(
+    name,
+    boundaryLabels(definition.Subsystem, definition.InputNodes),
+    boundaryLabels(definition.Subsystem, definition.OutputNodes),
+    definition.ModuleColor || '#455a64'
+  );
+
+  definition.Graphic = visuals.graphic;
+  definition.Size = visuals.size;
+  definition.INPUT_PORTS = visuals.inputPorts;
+  definition.OUTPUT_PORTS = visuals.outputPorts;
+}
+
+/**
+ * Redraw every custom component that was loaded from an earlier session.
+ *
+ * Their artwork is saved along with them, so one built before the box was
+ * would keep its old shape for ever. Wires are held by port index, so they
+ * follow the pins to wherever the new drawing puts them.
+ */
+function refreshAllCustomModuleVisuals() {
+  for (const [name, definition] of Object.entries(TRUTHTABLE)) {
+    refreshCustomModuleVisuals(definition, name);
+  }
 }
 
 export function saveEditTab() {
@@ -1173,7 +1334,12 @@ export function saveEditTab() {
   const subsystemCopy = JSON.parse(JSON.stringify(activeTab.SYSTEM));
   const { inputNodes, outputNodes } = getSubsystemBoundaryNodes(activeTab.SYSTEM, activeTab.WIRES);
   const moduleColor = extractModuleColor(moduleDef);
-  const visuals = buildCustomModuleVisuals(moduleName, inputNodes.length, outputNodes.length, moduleColor);
+  const visuals = buildCustomModuleVisuals(
+    moduleName,
+    boundaryLabels(subsystemCopy, inputNodes),
+    boundaryLabels(subsystemCopy, outputNodes),
+    moduleColor
+  );
 
   moduleDef.Subsystem = subsystemCopy;
   moduleDef.InputNodes = inputNodes;
@@ -1208,12 +1374,27 @@ export function saveEditTab() {
   return true;
 }
 
+/**
+ * Note that the module being edited in this tab has unsaved changes.
+ *
+ * Only the flag. Saving is the caller's to do, with recordChange, because
+ * every caller has a change of its own to record and two records of one
+ * change would be two presses of undo to take it back.
+ */
 export function markEditTabAsModified() {
   const activeTab = TABS.tabs[TABS.activeTabId];
   if (activeTab && activeTab.isEditTab) {
     activeTab.hasUnsavedChanges = true;
-    notifyStateChanged();
   }
+}
+
+/**
+ * Record a change made to the circuit's data directly, rather than through
+ * one of the functions here: save it, and make it something undo can take
+ * back.
+ */
+export function recordChange() {
+  notifyStateChanged();
 }
 
 function recalculateModuleLogic(moduleName) {
@@ -1264,8 +1445,7 @@ export function addModuleInstance(name, x = 0, y = 0) {
       x: snapToGrid(x),
       y: snapToGrid(y)
     },
-    Label: "",
-    LabelSide: "top"
+    Label: ""
   };
 
   if (name == "IN" || name == "CLOCK") {
@@ -1290,6 +1470,95 @@ export function setModuleLabel(key, label, side = null) {
     }
     notifyStateChanged();
   }
+}
+
+/**
+ * Change how many inputs one gate has.
+ *
+ * Wires are held by port index and their ends are worked out afresh on
+ * every redraw, so the wires already on this gate simply follow its ports
+ * to wherever they move. Growing therefore costs nothing: ports 0 upwards
+ * keep their wires, and the new ports arrive unwired.
+ *
+ * Shrinking is the case that loses something. The ports above the new count
+ * stop existing, so the wires into them are cut. The caller is told how
+ * many went, because a wire disappearing without a word looks like a bug.
+ *
+ * Returns null if this component's inputs cannot be changed.
+ */
+export function setModuleInputCount(key, count) {
+  const activeSystem = getActiveSystem();
+  const node = activeSystem[key];
+  if (!node || !isScalableGate(node.Truth)) return null;
+
+  const next = clampInputCount(count);
+  const current = clampInputCount(node.InputCount ?? DEFAULT_INPUT_COUNT);
+  if (next === current) return { count: next, removedWires: 0 };
+
+  let removedWires = 0;
+
+  if (next < current) {
+    const wires = getActiveWires();
+    for (const [wireId, wire] of Object.entries(wires)) {
+      if (wire.target?.moduleKey !== key) continue;
+      if ((wire.target.portIndex ?? 0) < next) continue;
+      delete wires[wireId];
+      removedWires += 1;
+    }
+  }
+
+  node.InputCount = next;
+
+  if (removedWires > 0) syncWiresToModules();
+
+  // The gate has to be worked out again either way: it has either lost a
+  // driver, or gained an input that nothing drives yet.
+  resolve_node(key);
+
+  const activeNodes = getActiveCurrentNodes();
+  if (!activeNodes.includes(key)) activeNodes.push(key);
+
+  markEditTabAsModified();
+  notifyStateChanged();
+
+  return { count: next, removedWires };
+}
+
+/**
+ * Turn a component to face a different way.
+ *
+ * Its ports move, but they keep their order: input 0 is still input 0, so
+ * every wire stays on the port it was drawn to and simply follows it round.
+ *
+ * The component is turned about the middle of its box rather than its
+ * corner. A quarter turn swaps the box's width and height, and turning
+ * about the corner would throw a tall gate sideways across the canvas
+ * instead of spinning it where it stands.
+ */
+export function setModuleFacing(key, facing) {
+  const activeSystem = getActiveSystem();
+  const node = activeSystem[key];
+  if (!node) return null;
+
+  const definition = getNodeDefinition(node);
+  if (!definition || definition.isWirePort) return null;
+
+  const next = normalizeFacing(facing);
+  if (next === normalizeFacing(node.Facing)) return { facing: next };
+
+  const before = getNodeSize(node);
+  node.Facing = next;
+  const after = getNodeSize(node);
+
+  node.Position = {
+    x: snapToGrid(node.Position.x + (before.width - after.width) / 2),
+    y: snapToGrid(node.Position.y + (before.height - after.height) / 2),
+  };
+
+  markEditTabAsModified();
+  notifyStateChanged();
+
+  return { facing: next };
 }
 
 export function updateModulePosition(key, x, y) {
@@ -1344,7 +1613,7 @@ export function zoomIn() {
       TABS.tabs[TABS.activeTabId].viewState.currentZoomIndex = CANVAS_VIEW.currentZoomIndex;
     }
     
-    notifyStateChanged();
+    notifyViewChanged();
     return true;
   }
   return false;
@@ -1368,7 +1637,7 @@ export function zoomOut() {
       TABS.tabs[TABS.activeTabId].viewState.currentZoomIndex = CANVAS_VIEW.currentZoomIndex;
     }
     
-    notifyStateChanged();
+    notifyViewChanged();
     return true;
   }
   return false;
@@ -1386,7 +1655,7 @@ export function setZoom(zoomLevel) {
       TABS.tabs[TABS.activeTabId].viewState.currentZoomIndex = CANVAS_VIEW.currentZoomIndex;
     }
     
-    notifyStateChanged();
+    notifyViewChanged();
     return true;
   }
   return false;
@@ -1451,7 +1720,7 @@ export function setZoomSmooth(zoomLevel, screenX = null, screenY = null) {
     TABS.tabs[TABS.activeTabId].viewState.currentZoomIndex = CANVAS_VIEW.currentZoomIndex;
   }
   
-  notifyStateChanged();
+  notifyViewChanged();
   return true;
 }
 
@@ -1465,7 +1734,7 @@ export function setPan(x, y) {
     TABS.tabs[TABS.activeTabId].viewState.panY = CANVAS_VIEW.panY;
   }
   
-  notifyStateChanged();
+  notifyViewChanged();
 }
 
 export function addToPan(deltaX, deltaY) {
@@ -1478,7 +1747,7 @@ export function addToPan(deltaX, deltaY) {
     TABS.tabs[TABS.activeTabId].viewState.panY = CANVAS_VIEW.panY;
   }
   
-  notifyStateChanged();
+  notifyViewChanged();
 }
 
 export function resetView() {
@@ -1497,166 +1766,267 @@ export function resetView() {
     };
   }
   
-  notifyStateChanged();
+  notifyViewChanged();
+}
+
+/**
+ * The file name to offer when a circuit is saved out.
+ *
+ * It is the tab's own name, so the file on disk matches the tab it came
+ * from and a folder of them can be told apart. A tab can be called
+ * anything, though, and a file cannot: the characters a file system
+ * refuses are dropped, as are leading and trailing dots, which name a
+ * hidden file on one system and are not allowed at all on another. A tab
+ * whose name survives none of that falls back to a plain one.
+ */
+export function exportFileName(tabName, extension = 'json') {
+  const cleaned = String(tabName ?? '')
+    // Reserved by one file system or another, plus the control characters.
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^\.+|\.+$/g, '')
+    .trim()
+    // Long enough for any name worth reading, short enough for every file
+    // system to accept it.
+    .slice(0, 60)
+    .trim();
+
+  return `${cleaned || 'circuit'}.${extension}`;
+}
+
+/**
+ * The custom components one circuit needs, including the ones inside those.
+ *
+ * A module built from other modules carries them inside it, and a file
+ * that left them out would import a component that cannot be drawn or
+ * simulated.
+ */
+export function customModulesUsedBy(system, found = new Set()) {
+  for (const node of Object.values(system || {})) {
+    const name = node?.Truth;
+    if (!name || found.has(name)) continue;
+
+    const definition = TRUTHTABLE[name];
+    if (!definition?.Subsystem) continue;
+
+    found.add(name);
+    customModulesUsedBy(definition.Subsystem, found);
+  }
+
+  return found;
+}
+
+/**
+ * What a saved circuit holds.
+ *
+ * The tab being looked at, and nothing else. Saving every tab meant that
+ * loading one circuit back brought every circuit with it, each as another
+ * tab -- so a file saved and reloaded twice left three copies of
+ * everything. The same goes for the custom components: only the ones this
+ * circuit actually uses travel with it.
+ */
+export function exportPayload() {
+  const activeTab = TABS.tabs[TABS.activeTabId];
+  if (!activeTab) return null;
+
+  const customModules = {};
+  for (const name of customModulesUsedBy(activeTab.SYSTEM)) {
+    customModules[name] = TRUTHTABLE[name];
+  }
+
+  return {
+    version: "1.0",
+    customModules,
+    tabs: {
+      tabs: { [TABS.activeTabId]: activeTab },
+      activeTabId: TABS.activeTabId,
+      nextTabId: TABS.nextTabId,
+    },
+  };
 }
 
 export function exportData() {
-  // Only export custom modules from TRUTHTABLE (those with Subsystem property)
-  const customModules = {};
-  for (const [key, value] of Object.entries(TRUTHTABLE)) {
-    if (value.Subsystem) {
-      customModules[key] = value;
-    }
-  }
-  
-  const combined = {
-    version: "1.0",
-    customModules: customModules,
-    tabs: TABS
-  };
-  
+  const combined = exportPayload();
+  if (!combined) return;
+
   const blob = new Blob([JSON.stringify(combined, null, 2)], {
     type: 'application/json'
   });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'circuit_data.json';
+  a.download = exportFileName(TABS.tabs[TABS.activeTabId]?.name);
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
 
-export function importData(file) {
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    try {
-      const contents = e.target.result;
-      const data = JSON.parse(contents);
+/**
+ * What makes a custom component the component it is.
+ *
+ * The circuit inside it, its boundary, and its colour. Not its artwork,
+ * which is drawn from those and redrawn whenever the drawing changes, and
+ * not the values its gates happened to be holding, which are cleared
+ * every time it is placed.
+ *
+ * Compared on the whole saved entry instead, a component imported back
+ * after any change to how components are drawn no longer matched the one
+ * already there, and came in beside it as a second copy.
+ */
+function moduleFingerprint(definition) {
+  const subsystem = {};
 
-      const modulesAreExactlyEqual = (a, b) => {
-        return JSON.stringify(a) === JSON.stringify(b);
+  for (const [key, node] of Object.entries(definition?.Subsystem || {})) {
+    const { State, InternalState, Phase, ...rest } = node;
+    subsystem[key] = rest;
+  }
+
+  return JSON.stringify({
+    subsystem,
+    wires: definition?.SubsystemWires || {},
+    inputs: definition?.InputNodes || [],
+    outputs: definition?.OutputNodes || [],
+    colour: definition?.ModuleColor || null,
+  });
+}
+
+function sameModule(a, b) {
+  return moduleFingerprint(a) === moduleFingerprint(b);
+}
+
+/** Take in a circuit that was saved out, as already-parsed data. */
+export function importPayload(data) {
+  if (!data || typeof data !== 'object') {
+    console.error('Invalid data format');
+    return false;
+  }
+
+  
+  // Import custom modules (avoid overwriting existing ones)
+  if (data.customModules) {
+    const importedModules = [];
+    const skippedModules = [];
+    
+    for (const [key, value] of Object.entries(data.customModules)) {
+      // Skip if an identical module already exists under the same name
+      if (TRUTHTABLE[key] && sameModule(TRUTHTABLE[key], value)) {
+        skippedModules.push(key);
+        continue;
+      }
+
+      // Only import if module doesn't already exist
+      if (!TRUTHTABLE[key]) {
+        TRUTHTABLE[key] = value;
+        importedModules.push(key);
+      } else {
+        // Create a unique name by appending a number
+        let counter = 1;
+        let newKey = `${key}_${counter}`;
+        while (TRUTHTABLE[newKey]) {
+          counter++;
+          newKey = `${key}_${counter}`;
+        }
+        TRUTHTABLE[newKey] = value;
+        importedModules.push(`${key} → ${newKey}`);
+      }
+    }
+    
+    if (importedModules.length > 0) {
+      console.log('Imported custom modules:', importedModules);
+    }
+    if (skippedModules.length > 0) {
+      console.log('Skipped existing modules:', skippedModules);
+    }
+  }
+  
+  // Import tabs (add as new tabs, don't overwrite existing ones)
+  if (data.tabs && data.tabs.tabs) {
+    const importedTabIds = [];
+    let newActiveTabId = null;
+    
+    // Import each tab as a new tab
+    for (const [oldTabId, tabData] of Object.entries(data.tabs.tabs)) {
+      // Generate a new unique tab ID
+      const newTabId = `tab_${TABS.nextTabId++}`;
+      
+      // Create the new tab with imported data
+      TABS.tabs[newTabId] = {
+        name: tabData.name || 'Imported Tab',
+        SYSTEM: JSON.parse(JSON.stringify(tabData.SYSTEM || {})), // Deep clone
+        CURRENT_NODES: [...(tabData.CURRENT_NODES || [])], // Clone array
+        WIRES: JSON.parse(JSON.stringify(tabData.WIRES || {})), // Deep clone wires
+        nextWireId: tabData.nextWireId || 1,
+        isEditTab: tabData.isEditTab || false,
+        originalModuleName: tabData.originalModuleName,
+        hasUnsavedChanges: false, // Reset unsaved changes flag
+        viewState: tabData.viewState || {
+          zoom: 1.0,
+          panX: 0,
+          panY: 0,
+          currentZoomIndex: 3
+        }
       };
       
-      // Validate imported data
-      if (!data || typeof data !== 'object') {
-        console.error('Invalid data format');
-        return;
-      }
+      // Migrate old-style connections to wire model if needed
+      migrateToWireModel(TABS.tabs[newTabId]);
       
-      // Import custom modules (avoid overwriting existing ones)
-      if (data.customModules) {
-        const importedModules = [];
-        const skippedModules = [];
-        
-        for (const [key, value] of Object.entries(data.customModules)) {
-          // Skip if an identical module already exists under the same name
-          if (TRUTHTABLE[key] && modulesAreExactlyEqual(TRUTHTABLE[key], value)) {
-            skippedModules.push(key);
-            continue;
-          }
+      importedTabIds.push(newTabId);
+      
+      // Remember the first imported tab to switch to it
+      if (!newActiveTabId) {
+        newActiveTabId = newTabId;
+      }
+    }
+    
+    // Switch to the first imported tab
+    if (newActiveTabId) {
+      TABS.activeTabId = newActiveTabId;
+      
+      // Restore the imported tab's view state to CANVAS_VIEW
+      const activeViewState = TABS.tabs[newActiveTabId].viewState;
+      CANVAS_VIEW.zoom = activeViewState.zoom;
+      CANVAS_VIEW.panX = activeViewState.panX;
+      CANVAS_VIEW.panY = activeViewState.panY;
+      CANVAS_VIEW.currentZoomIndex = activeViewState.currentZoomIndex;
+    }
+    
+    console.log(`Imported ${importedTabIds.length} tab(s):`, importedTabIds.map(id => TABS.tabs[id].name));
+  }
+  // Legacy format support (old exports that had system directly)
+  else if (data.system) {
+    // Create a new tab for the imported system
+    const newTabId = createTab('Imported Circuit');
+    const newSystem = TABS.tabs[newTabId].SYSTEM;
+    Object.assign(newSystem, data.system);
+    
+    // Switch to the new tab
+    switchTab(newTabId);
+    
+    console.log('Imported system to new tab (legacy format)');
+  }
+  
+  // Trigger all necessary updates
+  syncWiresToModules();
+  
+  console.log('Import completed successfully');
+  return true;
+}
 
-          // Only import if module doesn't already exist
-          if (!TRUTHTABLE[key]) {
-            TRUTHTABLE[key] = value;
-            importedModules.push(key);
-          } else {
-            // Create a unique name by appending a number
-            let counter = 1;
-            let newKey = `${key}_${counter}`;
-            while (TRUTHTABLE[newKey]) {
-              counter++;
-              newKey = `${key}_${counter}`;
-            }
-            TRUTHTABLE[newKey] = value;
-            importedModules.push(`${key} → ${newKey}`);
-          }
-        }
-        
-        if (importedModules.length > 0) {
-          console.log('Imported custom modules:', importedModules);
-        }
-        if (skippedModules.length > 0) {
-          console.log('Skipped existing modules:', skippedModules);
-        }
-      }
-      
-      // Import tabs (add as new tabs, don't overwrite existing ones)
-      if (data.tabs && data.tabs.tabs) {
-        const importedTabIds = [];
-        let newActiveTabId = null;
-        
-        // Import each tab as a new tab
-        for (const [oldTabId, tabData] of Object.entries(data.tabs.tabs)) {
-          // Generate a new unique tab ID
-          const newTabId = `tab_${TABS.nextTabId++}`;
-          
-          // Create the new tab with imported data
-          TABS.tabs[newTabId] = {
-            name: tabData.name || 'Imported Tab',
-            SYSTEM: JSON.parse(JSON.stringify(tabData.SYSTEM || {})), // Deep clone
-            CURRENT_NODES: [...(tabData.CURRENT_NODES || [])], // Clone array
-            WIRES: JSON.parse(JSON.stringify(tabData.WIRES || {})), // Deep clone wires
-            nextWireId: tabData.nextWireId || 1,
-            isEditTab: tabData.isEditTab || false,
-            originalModuleName: tabData.originalModuleName,
-            hasUnsavedChanges: false, // Reset unsaved changes flag
-            viewState: tabData.viewState || {
-              zoom: 1.0,
-              panX: 0,
-              panY: 0,
-              currentZoomIndex: 3
-            }
-          };
-          
-          // Migrate old-style connections to wire model if needed
-          migrateToWireModel(TABS.tabs[newTabId]);
-          
-          importedTabIds.push(newTabId);
-          
-          // Remember the first imported tab to switch to it
-          if (!newActiveTabId) {
-            newActiveTabId = newTabId;
-          }
-        }
-        
-        // Switch to the first imported tab
-        if (newActiveTabId) {
-          TABS.activeTabId = newActiveTabId;
-          
-          // Restore the imported tab's view state to CANVAS_VIEW
-          const activeViewState = TABS.tabs[newActiveTabId].viewState;
-          CANVAS_VIEW.zoom = activeViewState.zoom;
-          CANVAS_VIEW.panX = activeViewState.panX;
-          CANVAS_VIEW.panY = activeViewState.panY;
-          CANVAS_VIEW.currentZoomIndex = activeViewState.currentZoomIndex;
-        }
-        
-        console.log(`Imported ${importedTabIds.length} tab(s):`, importedTabIds.map(id => TABS.tabs[id].name));
-      }
-      // Legacy format support (old exports that had system directly)
-      else if (data.system) {
-        // Create a new tab for the imported system
-        const newTabId = createTab('Imported Circuit');
-        const newSystem = TABS.tabs[newTabId].SYSTEM;
-        Object.assign(newSystem, data.system);
-        
-        // Switch to the new tab
-        switchTab(newTabId);
-        
-        console.log('Imported system to new tab (legacy format)');
-      }
-      
-      // Trigger all necessary updates
-      syncWiresToModules();
-      
-      console.log('Import completed successfully');
+/** Take in a circuit that was saved out, from the file it was saved to. */
+export function importData(file) {
+  const reader = new FileReader();
+
+  reader.onload = (event) => {
+    try {
+      importPayload(JSON.parse(event.target.result));
     } catch (error) {
       console.error('Error importing data:', error);
       alert('Failed to import data. The file may be corrupted or in an invalid format.');
     }
   };
+
   reader.readAsText(file);
 }
 
@@ -1687,6 +2057,46 @@ function gatherInputs(nodeData, system, moduleDef) {
   }
 
   return inputs;
+}
+
+/** The seven segments, in the order 7SEG reports them. */
+const SEGMENT_SHAPES = [
+  '38,20 43,16 77,16 82,20 77,24 43,24',
+  '84,22 89,26 87,50 82,54 77,50 79,26',
+  '84,58 89,62 87,86 82,90 77,86 79,62',
+  '38,92 43,88 77,88 82,92 77,96 43,96',
+  '36,58 41,62 39,86 34,90 29,86 31,62',
+  '36,22 41,26 39,50 34,54 29,50 31,26',
+  '38,56 43,52 77,52 82,56 77,60 43,60',
+];
+
+/**
+ * The artwork to draw one placed component with.
+ *
+ * Almost always the one in the registry. The seven-segment display is the
+ * exception: its parts light independently, so its art is built from the
+ * value it is showing rather than taken off the shelf. Shared, so the
+ * canvas and an exported picture cannot disagree about what is lit.
+ */
+export function nodeArtwork(node) {
+  if (node?.Truth !== '7SEG') return getNodeDefinition(node)?.Graphic || '';
+
+  const state = Array.isArray(node.State) ? node.State : [];
+  const segments = SEGMENT_SHAPES.map(
+    (points, i) => `<polygon class="seg${state[i] === 1 ? ' seg-on' : ''}" points="${points}"/>`
+  ).join('\n            ');
+
+  return `
+    <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+      <rect class="seg-bezel" x="10" y="8" width="100" height="104" rx="6"/>
+      ${segments}
+    </svg>
+  `;
+}
+
+/** Components whose whole body is filled to show the signal they carry. */
+export function isStateFilled(node) {
+  return ['IN', 'OUT', 'CLOCK'].includes(node?.Truth);
 }
 
 // Helper function to decode 4-bit input to 7-segment display pattern
@@ -1882,6 +2292,26 @@ function clockBehaviour({ node, memory }) {
   return { State: normalizeSignal(node.State), memory: { phase }, busy: true };
 }
 
+/**
+ * A buffer that can be taken out of the circuit.
+ *
+ * Enabled, it passes its input through. Disabled, it drives nothing at
+ * all, which is not the same as driving a zero -- and which this
+ * simulator already has a word for, because a wire nothing drives carries
+ * nothing known.
+ *
+ * With the enable itself unknown, so is the output: driving a value and
+ * driving nothing never agree.
+ */
+function tristateBehaviour({ inputs }) {
+  const [data, enable] = inputs;
+
+  if (enable === 0) return { State: UNKNOWN };
+  if (enable === 1) return { State: normalizeSignal(data) };
+
+  return { State: UNKNOWN };
+}
+
 /** A 7-segment display: lights the digit its four bits encode. */
 function sevenSegmentBehaviour({ inputs }) {
   return { State: decode7Segment(inputs.slice(0, 4)) };
@@ -1932,7 +2362,7 @@ function computeNodeIn(system, nodeKey) {
   const node = system?.[nodeKey];
   if (!node) return null;
 
-  const definition = TRUTHTABLE[node["Truth"]];
+  const definition = resolveDefinition(node, TRUTHTABLE);
   if (!definition) return null;
 
   const behaviour = behaviourFor(definition);
@@ -1956,6 +2386,7 @@ export function computeNodeState(nodeKey) {
 // rather than in the registry literal above, which is declared before these
 // functions exist.
 TRUTHTABLE["CLOCK"].Behaviour = clockBehaviour;
+TRUTHTABLE["TRISTATE"].Behaviour = tristateBehaviour;
 TRUTHTABLE["7SEG"].Behaviour = sevenSegmentBehaviour;
 
 // Latches and flip-flops, which live in their own file because they are
@@ -2094,11 +2525,14 @@ export function createModule(moduleName, moduleColor = '#455a64') {
   const subsystemStructure = JSON.parse(JSON.stringify(activeSystem));
   const subsystemWires = JSON.parse(JSON.stringify(getActiveWires()));
   const subsystemNextWireId = TABS.tabs[TABS.activeTabId]?.nextWireId || 1;
-  const numInputs = inputGates.length;
-  const numOutputs = outputGates.length;
-  
+
   const logic = {}; 
-  const visuals = buildCustomModuleVisuals(normalizedName, numInputs, numOutputs, moduleColor);
+  const visuals = buildCustomModuleVisuals(
+    normalizedName,
+    boundaryLabels(subsystemStructure, inputGates),
+    boundaryLabels(subsystemStructure, outputGates),
+    moduleColor
+  );
 
   const newModuleDefinition = {
     "Logic": logic,
@@ -2259,7 +2693,12 @@ export function updateCustomModule(oldModuleName, newModuleName, moduleColor = '
     existingModule.OutputNodes = outputNodes;
   }
 
-  const visuals = buildCustomModuleVisuals(requestedName, inputNodes.length, outputNodes.length, normalizedColor);
+  const visuals = buildCustomModuleVisuals(
+    requestedName,
+    boundaryLabels(existingModule.Subsystem, inputNodes),
+    boundaryLabels(existingModule.Subsystem, outputNodes),
+    normalizedColor
+  );
   existingModule.INPUT_PORTS = visuals.inputPorts;
   existingModule.OUTPUT_PORTS = visuals.outputPorts;
   existingModule.Graphic = visuals.graphic;
@@ -2406,7 +2845,7 @@ export function deleteModuleAndConnections(keyToDelete) {
   delete activeSystem[keyToDelete];
 
   markEditTabAsModified();
-
+  notifyStateChanged();
 }
 
 //  loop control

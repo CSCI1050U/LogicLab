@@ -71,6 +71,27 @@
       +
     </button>
 
+    <div class="control-separator"></div>
+
+    <!-- Undo / Redo -->
+    <button
+      @click="undoChange"
+      :disabled="!canUndoChange"
+      class="history-btn"
+      title="Undo (Ctrl+Z)"
+    >
+      &#8630;
+    </button>
+
+    <button
+      @click="redoChange"
+      :disabled="!canRedoChange"
+      class="history-btn"
+      title="Redo (Ctrl+Shift+Z)"
+    >
+      &#8631;
+    </button>
+
     <!-- Create Module Button Separator -->
     <div class="control-separator"></div>
 
@@ -98,6 +119,10 @@ import {
   canZoomIn,
   canZoomOut,
   getAllTabs,
+  undo,
+  redo,
+  canUndo,
+  canRedo,
 } from '../sim.js';
 
 export default {
@@ -121,6 +146,14 @@ export default {
     canZoomInCanvas() {
       return canZoomIn();
     },
+    // Both read a reactive count of what is on the two stacks, so the
+    // buttons grey out and come back on their own as the circuit changes.
+    canUndoChange() {
+      return canUndo();
+    },
+    canRedoChange() {
+      return canRedo();
+    },
     canZoomOutCanvas() {
       return canZoomOut();
     },
@@ -133,6 +166,14 @@ export default {
     this.isRunning = getSimulationState();
   },
   methods: {
+    undoChange() {
+      undo();
+    },
+
+    redoChange() {
+      redo();
+    },
+
     togglePlayPause() {
       if (this.isRunning) {
         this.pauseSimulation();
@@ -195,22 +236,17 @@ export default {
 
 <style scoped>
 
+/* A row in the tab bar. It used to be a panel floating over the canvas,
+   which covered the top of every circuit and had to be worked around. */
 .control-panel {
-  position: absolute;
-  top: 48px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--ctrl-bg);
-  backdrop-filter: blur(2px);
-  border: 1px solid var(--ctrl-border);
-  border-radius: 16px;
-  padding: 8px 16px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
-  z-index: 1000;
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 500px;
+  justify-content: center;
+  /* On a narrow window the controls take a second row of their own rather
+     than being squeezed or scrolled out of reach. */
+  flex-wrap: wrap;
+  gap: 6px;
+  row-gap: 4px;
 }
 
 button {
@@ -243,8 +279,8 @@ button:disabled:hover {
 }
 
 .speed-control-btn {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   background: var(--ctrl-btn-bg);
   border: 2px solid var(--ctrl-btn-border);
   color: var(--ctrl-btn-color);
@@ -261,8 +297,8 @@ button:disabled:hover {
 }
 
 .play-pause-btn {
-  width: 48px;
-  height: 32px;
+  width: 42px;
+  height: 28px;
   background: var(--ctrl-btn-bg);
   border: 2px solid var(--ctrl-btn-border);
   color: var(--ctrl-btn-color);
@@ -285,8 +321,8 @@ button:disabled:hover {
 }
 
 .step-btn {
-  width: 40px;
-  height: 32px;
+  width: 34px;
+  height: 28px;
   background: var(--ctrl-btn-bg);
   border: 2px solid var(--ctrl-btn-border);
   color: var(--ctrl-btn-color);
@@ -303,8 +339,8 @@ button:disabled:hover {
 }
 
 .speed-display {
-  min-width: 40px;
-  height: 32px;
+  min-width: 34px;
+  height: 28px;
   background-color: var(--ctrl-display-bg);
   border: 1px solid var(--ctrl-display-border);
   border-radius: 6px;
@@ -325,8 +361,8 @@ button:disabled:hover {
 }
 
 .zoom-control-btn {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   background: var(--ctrl-btn-bg);
   border: 2px solid var(--ctrl-btn-border);
   color: var(--ctrl-btn-color);
@@ -343,8 +379,8 @@ button:disabled:hover {
 }
 
 .zoom-display {
-  min-width: 45px;
-  height: 32px;
+  min-width: 42px;
+  height: 28px;
   background-color: var(--ctrl-display-bg);
   border: 1px solid var(--ctrl-display-border);
   border-radius: 6px;
@@ -356,9 +392,29 @@ button:disabled:hover {
   color: var(--ctrl-display-color);
 }
 
+/* Beside the zoom controls, and the same size as them. */
+.history-btn {
+  width: 28px;
+  height: 28px;
+  background: var(--ctrl-btn-bg);
+  border: 2px solid var(--ctrl-btn-border);
+  color: var(--ctrl-btn-color);
+  font-size: 18px;
+  font-weight: bold;
+  line-height: 1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.history-btn:hover:not(:disabled) {
+  background: var(--ctrl-btn-hover-bg);
+  border-color: var(--ctrl-btn-hover-border);
+  color: var(--ctrl-btn-hover-color);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
 .create-module-btn {
-  height: 32px;
-  padding: 0 16px;
+  height: 28px;
+  padding: 0 12px;
   background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
   border: 2px solid #3b82f6;
   color: white;

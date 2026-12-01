@@ -13,6 +13,30 @@
       <p><strong>Type:</strong> {{ selectedModule.Truth }}</p>
       <p><strong>State:</strong> {{ selectedModule.State }}</p>
 
+      <p v-if="canSetFacing">
+        <strong>Facing:</strong>
+        <select
+          id="module-facing"
+          class="input-count-select"
+          :value="facing"
+          @change="setFacing($event.target.value)"
+        >
+          <option v-for="point in facings" :key="point" :value="point">{{ pointName(point) }}</option>
+        </select>
+      </p>
+
+      <p v-if="canSetInputs">
+        <strong>Inputs:</strong>
+        <select
+          id="gate-inputs"
+          class="input-count-select"
+          :value="inputCount"
+          @change="setInputCount($event.target.value)"
+        >
+          <option v-for="count in inputCountChoices" :key="count" :value="count">{{ count }}</option>
+        </select>
+      </p>
+
       <button
         v-if="selectedModule.Truth === 'IN'"
         @click="toggleInputState"
@@ -125,7 +149,18 @@ import {
   updateCurrentNodes,
   createEditTab,
   deleteModuleAndConnections,
+  getNodeDefinition,
+  getNodeFacing,
   setModuleLabel,
+  setModuleInputCount,
+  setModuleFacing,
+  defaultLabelSide,
+  freeLabelSides,
+  FACINGS,
+  isScalableGate,
+  MIN_INPUT_COUNT,
+  MAX_INPUT_COUNT,
+  DEFAULT_INPUT_COUNT,
   CLOCK_DEFAULT_HALF_PERIOD
 } from '../sim.js';
 
@@ -157,17 +192,41 @@ export default {
     },
     isWirePort() {
       if (!this.selectedModule) return false;
-      return !!TRUTHTABLE[this.selectedModule.Truth]?.isWirePort;
+      return !!getNodeDefinition(this.selectedModule)?.isWirePort;
     },
     clockSteps() {
       if (!this.selectedModule || this.selectedModule.Truth !== 'CLOCK') return CLOCK_DEFAULT_HALF_PERIOD;
       return this.selectedModule.HalfPeriod ?? CLOCK_DEFAULT_HALF_PERIOD;
     },
+    canSetFacing() {
+      return !!this.selectedModule && !this.isWirePort;
+    },
+    facings() {
+      return FACINGS;
+    },
+    facing() {
+      return getNodeFacing(this.selectedModule);
+    },
+    canSetInputs() {
+      return !!this.selectedModule && isScalableGate(this.selectedModule.Truth);
+    },
+    inputCount() {
+      if (!this.canSetInputs) return DEFAULT_INPUT_COUNT;
+      return this.selectedModule.InputCount ?? DEFAULT_INPUT_COUNT;
+    },
+    inputCountChoices() {
+      const choices = [];
+      for (let count = MIN_INPUT_COUNT; count <= MAX_INPUT_COUNT; count += 1) {
+        choices.push(count);
+      }
+      return choices;
+    },
     labelSides() {
       return ['top', 'right', 'bottom', 'left'];
     },
     availableLabelSides() {
-      return this.labelSides.filter(side => !this.hasPortsOnSide(side));
+      if (!this.selectedModule) return this.labelSides;
+      return freeLabelSides(getNodeDefinition(this.selectedModule));
     }
   },
 
@@ -214,6 +273,36 @@ export default {
       this.$forceUpdate();
     },
 
+    pointName(point) {
+      return point.charAt(0).toUpperCase() + point.slice(1);
+    },
+
+    setFacing(value) {
+      if (!this.selectedKey) return;
+      setModuleFacing(this.selectedKey, value);
+      this.$forceUpdate();
+    },
+
+    /**
+     * A dropdown rather than a spinner, so the gate is redrawn once, when a
+     * number is chosen, instead of at every number on the way there.
+     */
+    setInputCount(value) {
+      if (!this.selectedKey) return;
+
+      const result = setModuleInputCount(this.selectedKey, value);
+      if (!result) return;
+
+      if (result.removedWires > 0) {
+        this.$emit(
+          'notify',
+          result.removedWires === 1 ? '1 wire removed' : `${result.removedWires} wires removed`
+        );
+      }
+
+      this.$forceUpdate();
+    },
+
     editModule() {
       if (this.selectedModule && this.selectedKey) {
         const truthType = this.selectedModule.Truth;
@@ -256,7 +345,8 @@ export default {
 
     showLabelEditor() {
       this.labelText = this.selectedModule?.Label || '';
-      const preferredSide = this.selectedModule?.LabelSide || 'top';
+      const preferredSide = this.selectedModule?.LabelSide
+        || defaultLabelSide(getNodeDefinition(this.selectedModule), this.facing);
       this.selectedLabelSide = this.availableLabelSides.includes(preferredSide)
         ? preferredSide
         : (this.availableLabelSides[0] || 'top');
@@ -267,33 +357,6 @@ export default {
           this.$refs.labelInput.select();
         }
       });
-    },
-
-    hasPortsOnSide(side) {
-      if (!this.selectedModule) return false;
-      const moduleDef = TRUTHTABLE[this.selectedModule.Truth] || {};
-      const width = moduleDef?.Size?.width || 100;
-      const height = moduleDef?.Size?.height || 60;
-      const inputPorts = moduleDef?.INPUT_PORTS || [];
-      const outputPorts = moduleDef?.OUTPUT_PORTS || [];
-      const allPorts = [...inputPorts, ...outputPorts];
-
-      return allPorts.some(port => {
-        if (!port || typeof port.x !== 'number' || typeof port.y !== 'number') return false;
-        return this.getPortSide(width, height, port) === side;
-      });
-    },
-
-    getPortSide(width, height, port) {
-      const centerX = width / 2;
-      const centerY = height / 2;
-      const dx = port.x - centerX;
-      const dy = port.y - centerY;
-
-      if (Math.abs(dx) >= Math.abs(dy)) {
-        return dx >= 0 ? 'right' : 'left';
-      }
-      return dy >= 0 ? 'bottom' : 'top';
     },
 
     selectLabelSide(side) {
@@ -441,6 +504,19 @@ button:active {
   font-size: 11px;
   line-height: 1.4;
   opacity: 0.75;
+}
+
+/* Sits inline in its row, like the value in every other row. */
+.input-count-select {
+  margin-left: 4px;
+  padding: 1px 4px;
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--side-text-color);
+  border: 1px solid var(--side-detail-border);
+  border-radius: 4px;
+  background: var(--side-detail-bg);
+  cursor: pointer;
 }
 
 .toggle-btn {
