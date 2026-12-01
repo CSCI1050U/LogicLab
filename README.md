@@ -112,6 +112,8 @@ tests/
 	exchange.test.js           # Saving a circuit out and taking it back in
 	unknown.test.js            # Unknown signals and how they spread
 	persistence.test.js        # Settings survive save and reload
+.github/workflows/
+	deploy.yml                 # Build and publish to GitHub Pages on a push to main
 ```
 
 ## Getting Started
@@ -146,6 +148,19 @@ Build output goes to `dist/`.
 The build is served from the path in `base` in `vite.config.js`, currently
 `/LogicLab/`, which has to match the repository name for GitHub Pages to find
 the assets.
+
+Nothing under `dist/` is committed. Pushing a build by hand is what used to
+break the deployed site: the page asks for `/LogicLab/assets/index-<hash>.js`,
+the assets were never in the repository, and GitHub answered with its HTML
+404 page, which the browser rejected as the wrong MIME type for a module.
+
+### Deployment
+
+Pushing to `main` publishes the site. `.github/workflows/deploy.yml` installs,
+runs the tests, builds, and hands `dist/` to GitHub Pages, which is set to
+build from the workflow rather than from a branch. A failing test stops the
+deploy. The workflow can also be run by hand from the Actions tab to
+republish without a code change.
 
 ### Preview Production Build
 

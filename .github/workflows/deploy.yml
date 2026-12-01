@@ -1,0 +1,61 @@
+# Build the app and publish it to GitHub Pages.
+#
+# The page asks for its assets by absolute URL under the `base` set in
+# vite.config.js, currently /LogicLab/, which has to match the repository
+# name. Nothing built is committed: this workflow builds on every push to
+# main and hands the result straight to Pages.
+
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  # So the site can be republished without a code change.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Let a running deploy finish rather than cancelling it part-way, which can
+# leave the site half-published.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # The test runner is given a glob to expand, which needs Node 22.
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # A failing suite stops the deploy, so the published site is never
+      # worse than the last one that passed.
+      - run: npm test
+
+      - run: npm run build
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
